@@ -24,7 +24,7 @@ jobs:
         run: |
           dist\stashnet-ml.exe --version
           $server = Start-Process dist\stashnet-ml.exe -ArgumentList "--port","3003" -PassThru -RedirectStandardError server.log
-          try { uv run python tools/smoke.py http://127.0.0.1:3003 } finally { Stop-Process $server.Id; Get-Content server.log -Tail 20 }
+          try { uv run python tools/smoke.py http://127.0.0.1:3003 } finally { Stop-Process $server.Id; Get-Content server.log }
       - uses: actions/upload-artifact@v4
         with:
           name: stashnet-ml-windows

@@ -43,7 +43,7 @@ def main(argv=None):
         return
 
     providers = pick_providers(args.device)
-    log.info("stashnet-ml %s, models in %s, running on %s", __version__, files.root, providers[0])
+    log.info("stashnet-ml %s, models in %s, providers %s", __version__, files.root, ", ".join(providers))
     threading.Thread(target=download_in_background, args=(files,), name="download", daemon=True).start()
     server = Server((args.host, args.port), Engine(Sessions(files, providers)))
     log.info("Listening on http://%s:%d", args.host, args.port)
