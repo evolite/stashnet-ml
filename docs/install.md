@@ -40,13 +40,14 @@ Each file is checked against a pinned SHA-256.
 ## Options
 
 ```
-stashnet-ml [--host 127.0.0.1] [--port 3003] [--models-dir DIR] [--device auto|gpu|cpu] [--download] [--verify] [--verbose]
+stashnet-ml [--host 127.0.0.1] [--port 3003] [--models-dir DIR] [--device auto|gpu|cpu] [--model-ttl 300] [--download] [--verify] [--verbose]
 ```
 
 - `--host 0.0.0.0` lets clients in Docker or on other machines connect. There is no login, so keep the port off the internet.
 - `--models-dir` can point at an existing Immich ML cache folder; nothing is downloaded again.
 - `--download` only downloads the models, then exits. `--verify` checks the model files against their pinned SHA-256.
 - `--device cpu` (or `STASHNET_ML_DEVICE=cpu`) ignores the GPU. `--device gpu` stops with an error instead of falling back to the CPU.
+- `--model-ttl` (or `STASHNET_ML_MODEL_TTL`; Immich ML's `MACHINE_LEARNING_MODEL_TTL` works too) unloads a model after that many seconds without a call, to give its memory back. The default is 300, as in Immich ML. The next call loads it again, which takes a few seconds. `0` keeps the models loaded.
 
 ## Start with the computer
 

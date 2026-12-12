@@ -2,6 +2,7 @@
 
 import argparse
 import logging
+import os
 import threading
 
 from . import __version__
@@ -18,6 +19,12 @@ def download_in_background(files):
         files.ensure_all()
     except Exception as e:
         log.warning("Couldn't download the models now (%s); the first request will try again", e)
+
+
+def model_ttl(value):
+    if value is None:
+        value = float(os.environ.get("STASHNET_ML_MODEL_TTL") or os.environ.get("MACHINE_LEARNING_MODEL_TTL") or 300)
+    return max(0.0, value)
 
 
 def main(argv=None):
@@ -38,6 +45,13 @@ def main(argv=None):
         choices=["auto", "gpu", "cpu"],
         default=None,
         help="auto (default, or STASHNET_ML_DEVICE): a GPU when onnxruntime has one",
+    )
+    parser.add_argument(
+        "--model-ttl",
+        type=float,
+        default=None,
+        help="unload a model after this many seconds without a call; 0 keeps them loaded "
+        "(default 300, or STASHNET_ML_MODEL_TTL, as Immich ML's MACHINE_LEARNING_MODEL_TTL)",
     )
     parser.add_argument("--download", action="store_true", help="download the models and exit")
     parser.add_argument("--verify", action="store_true", help="check the model files' SHA-256 and exit")
@@ -67,7 +81,7 @@ def main(argv=None):
     providers = pick_providers(args.device)
     log.info("stashnet-ml %s, models in %s, providers %s", __version__, files.root, ", ".join(providers))
     threading.Thread(target=download_in_background, args=(files,), name="download", daemon=True).start()
-    server = Server((args.host, args.port), Engine(Sessions(files, providers)))
+    server = Server((args.host, args.port), Engine(Sessions(files, providers, model_ttl(args.model_ttl))))
     log.info("Listening on %s port %d", args.host, args.port)
     try:
         server.serve_forever()

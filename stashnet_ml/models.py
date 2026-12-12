@@ -1,11 +1,13 @@
 """Model files: downloaded once from Hugging Face (the same files Immich ML uses), loaded on first use."""
 
 import contextlib
+import gc
 import hashlib
 import logging
 import os
 import sys
 import threading
+import time
 import urllib.request
 from pathlib import Path
 
@@ -142,17 +144,41 @@ class Session:
 
 
 class Sessions:
-    """Loads each model part on first use."""
+    """Loads each model part on first use, and unloads it after `ttl` seconds without a call (0: never), as Immich ML's
+    MACHINE_LEARNING_MODEL_TTL does."""
 
-    def __init__(self, files, providers):
+    def __init__(self, files, providers, ttl=0, clock=time.monotonic):
         self.files = files
         self.providers = providers
+        self.ttl = ttl
+        self._clock = clock
         self._sessions = {}
+        self._used = {}
         self._lock = threading.Lock()
+        if ttl > 0:
+            threading.Thread(target=self._unload_loop, name="unload", daemon=True).start()
 
     def get(self, model, part):
         key = (model, part)
         with self._lock:
             if key not in self._sessions:
                 self._sessions[key] = Session(self.files.path(model, f"{part}/model.onnx"), self.providers)
+            self._used[key] = self._clock()
             return self._sessions[key]
+
+    def unload_idle(self):
+        """Drops the sessions unused for `ttl` seconds; a call still running keeps its session until it ends."""
+        now = self._clock()
+        with self._lock:
+            idle = [key for key, used in self._used.items() if now - used >= self.ttl]
+            for key in idle:
+                del self._sessions[key], self._used[key]
+        if idle:
+            gc.collect()
+            log.info("Unloaded %s after %d idle seconds", ", ".join("/".join(k) for k in idle), self.ttl)
+        return idle
+
+    def _unload_loop(self):
+        while True:
+            time.sleep(max(1, min(60, self.ttl / 4)))
+            self.unload_idle()
