@@ -1,0 +1,36 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - name: Build stashnet-ml.exe
+        run: >
+          uv run --with pyinstaller pyinstaller --onefile --name stashnet-ml
+          --collect-binaries onnxruntime --collect-data tokenizers packaging/entry.py
+      - name: Smoke test the exe
+        shell: pwsh
+        run: |
+          dist\stashnet-ml.exe --version
+          $server = Start-Process dist\stashnet-ml.exe -ArgumentList "--port","3003" -PassThru -RedirectStandardError server.log
+          try { uv run python tools/smoke.py http://127.0.0.1:3003 } finally { Stop-Process $server.Id; Get-Content server.log -Tail 20 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stashnet-ml-windows
+          path: dist/stashnet-ml.exe
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create ${{ github.ref_name }} dist/stashnet-ml.exe --generate-notes --title ${{ github.ref_name }}

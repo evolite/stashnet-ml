@@ -21,7 +21,9 @@ AMD GPUs on Linux: use Immich ML's `-rocm` image instead.
 
 ## Install
 
-Needs Python 3.10 or newer and [uv](https://docs.astral.sh/uv/) (or pipx).
+**Windows:** download `stashnet-ml.exe` from the [latest release](https://github.com/evolite/stashnet-ml/releases/latest) and run it. Nothing else to install.
+
+**macOS and Linux** (or Windows without the exe): needs Python 3.10 or newer and [uv](https://docs.astral.sh/uv/) (or pipx).
 
 ```
 uv tool install git+https://github.com/evolite/stashnet-ml
@@ -42,6 +44,36 @@ In Stash, Settings → Plugins → StashNet, set **ML server URL** to:
 
 - Stash on the same machine: `http://localhost:3003`
 - Stash in Docker on the same machine, or on another machine: start stashnet-ml with `--host 0.0.0.0` and use `http://<this machine's address>:3003`
+
+## Start with the computer
+
+- **Windows:** Task Scheduler → Create Basic Task → "When I log on" → Start a program → `stashnet-ml.exe`. Or put a shortcut to it in `shell:startup`.
+- **macOS:** save as `~/Library/LaunchAgents/stashnet-ml.plist`, then `launchctl load ~/Library/LaunchAgents/stashnet-ml.plist`:
+
+  ```xml
+  <?xml version="1.0" encoding="UTF-8"?>
+  <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+  <plist version="1.0"><dict>
+    <key>Label</key><string>stashnet-ml</string>
+    <key>ProgramArguments</key><array><string>/Users/YOU/.local/bin/stashnet-ml</string></array>
+    <key>RunAtLoad</key><true/>
+    <key>KeepAlive</key><true/>
+  </dict></plist>
+  ```
+
+- **Linux:** save as `~/.config/systemd/user/stashnet-ml.service`, then `systemctl --user enable --now stashnet-ml`:
+
+  ```ini
+  [Unit]
+  Description=stashnet-ml
+
+  [Service]
+  ExecStart=%h/.local/bin/stashnet-ml
+  Restart=on-failure
+
+  [Install]
+  WantedBy=default.target
+  ```
 
 ## Options
 
