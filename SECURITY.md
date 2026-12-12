@@ -3,7 +3,7 @@
 ## What stashnet-ml does on your computer
 
 - **Listens on `127.0.0.1:3003` only**, unless you start it with `--host`. Like Immich ML it has no login: anyone who can reach the port can send it pictures. Don't expose it to the internet.
-- **Connects to one place:** `huggingface.co`, to download the model files the first time. Each file is fetched at a pinned git revision and checked against a pinned SHA-256 (in `stashnet_ml/models.py`); a file that doesn't match is deleted and not used. `stashnet-ml --verify` checks the files on disk at any time.
+- **Connects only to download the model files, the first time:** `huggingface.co` (faces and search, at a pinned git revision) and `modelscope.cn` (OCR, RapidOCR's v3.10.0 files), or this project's GitHub releases when ModelScope can't be reached. Each file is checked against a pinned SHA-256 (in `stashnet_ml/models.py`); a file that doesn't match is deleted and not used. `stashnet-ml --verify` checks the files on disk at any time.
 - **No telemetry, no updates, no other network traffic.** Pictures and texts it receives are processed in memory and not stored.
 - Requests over 64 MB are refused.
 

@@ -15,12 +15,13 @@
 
 - **Faces:** finds the faces in a picture and gives each a vector to compare (`buffalo_l`).
 - **Picture and text search:** turns pictures and words into vectors in one space (SigLIP).
+- **Text in pictures:** reads watermarks, site addresses and handles in a frame (PP-OCRv5).
 - **Stable API:** the [Immich ML](https://github.com/immich-app/immich/tree/main/machine-learning) API. A plugin written for Immich ML works unchanged.
 - **Same results as Immich ML:** [measured](docs/parity.md), so stored vectors stay valid.
 - **Any GPU:** DirectML on Windows (AMD, Intel, NVIDIA), CoreML on macOS, CUDA on Linux, or the CPU.
 - **Pinned models:** every file is checked against a SHA-256. Local only, no telemetry.
 
-[StashNet](https://github.com/evolite/stashnet) is its first client. It covers these two models only (other Immich ML tasks answer 422) and isn't affiliated with the Immich project.
+[StashNet](https://github.com/evolite/stashnet) is its first client. It covers these three models only (other Immich ML tasks answer 422) and isn't affiliated with the Immich project.
 
 ## Quick start
 
@@ -44,4 +45,4 @@ Then point your plugin at `http://localhost:3003`. The first start downloads the
 
 ## Licence
 
-The code is [MIT](LICENSE). The `buffalo_l` weights are from [insightface](https://github.com/deepinsight/insightface) and are for **non-commercial use only**. The SigLIP weights are Apache-2.0. The model files are the ONNX exports the Immich project publishes on Hugging Face.
+The code is [MIT](LICENSE). The `buffalo_l` weights are from [insightface](https://github.com/deepinsight/insightface) and are for **non-commercial use only**. The SigLIP and PP-OCRv5 ([PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)) weights are Apache-2.0. The face and search model files are the ONNX exports the Immich project publishes on Hugging Face; the OCR files are [RapidOCR](https://github.com/RapidAI/RapidOCR)'s ONNX exports, the ones Immich ML uses, with a copy on this project's releases. The OCR box post-processing is adapted from RapidOCR (Apache-2.0).

@@ -29,7 +29,7 @@ Without a GPU it runs on the CPU. The log says what it uses at start.
 
 ## Models
 
-The first start downloads the models (about 1 GB) from Hugging Face into:
+The first start downloads the models (about 1 GB) from Hugging Face, and the OCR model (21 MB) from ModelScope (or, if that fails, from this project's releases), into:
 
 - Windows: `%LOCALAPPDATA%\stashnet-ml\models`
 - macOS: `~/Library/Application Support/stashnet-ml/models`

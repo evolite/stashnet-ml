@@ -17,6 +17,9 @@ log = logging.getLogger("stashnet_ml")
 
 FACE_MODEL = "buffalo_l"
 CLIP_MODEL = "ViT-B-16-SigLIP-384__webli"
+OCR_MODEL = "PP-OCRv5_mobile"
+RAPIDOCR = "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5"
+OCR_COPY = "https://github.com/evolite/stashnet-ml/releases/download/models-PP-OCRv5_mobile"
 
 MODELS = {
     FACE_MODEL: {
@@ -37,6 +40,24 @@ MODELS = {
             "textual/tokenizer.json": "ec6fe74c37f2a65be3857ef5e8fbca7662ebb15fcfa569a845a59958db969f76",
             "textual/tokenizer_config.json": "0c58fcd8b4706112d9fa3c330ba4c29597d71bfc228612ba36de48e39820acda",
             "textual/model.onnx": "717583e5ad624da502b0aa7948e2f4961d01586b4c3c5626ced0849c1482266e",
+        },
+    },
+    # RapidOCR's ONNX exports, the files Immich ML downloads by default; a copy on our release if ModelScope fails
+    OCR_MODEL: {
+        "task": "ocr",
+        "files": {
+            "detection/model.onnx": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae",
+            "recognition/model.onnx": "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5",
+        },
+        "urls": {
+            "detection/model.onnx": [
+                f"{RAPIDOCR}/det/ch_PP-OCRv5_det_mobile.onnx",
+                f"{OCR_COPY}/ch_PP-OCRv5_det_mobile.onnx",
+            ],
+            "recognition/model.onnx": [
+                f"{RAPIDOCR}/rec/ch_PP-OCRv5_rec_mobile.onnx",
+                f"{OCR_COPY}/ch_PP-OCRv5_rec_mobile.onnx",
+            ],
         },
     },
 }
@@ -95,11 +116,25 @@ class ModelFiles:
         return bad
 
     def _download(self, model, file):
-        url = f"https://huggingface.co/immich-app/{model}/resolve/{MODELS[model]['revision']}/{file}"
+        spec = MODELS[model]
+        urls = spec.get("urls", {}).get(file) or [
+            f"https://huggingface.co/immich-app/{model}/resolve/{spec['revision']}/{file}"
+        ]
         target = self.root / model / file
         target.parent.mkdir(parents=True, exist_ok=True)
+        for n, url in enumerate(urls, 1):
+            try:
+                self._fetch(url, target, f"{model}/{file}", spec["files"][file])
+                return
+            except (OSError, ChecksumError) as e:
+                if n == len(urls):
+                    raise
+                log.warning("Couldn't download %s/%s from %s (%s); trying the next copy", model, file, url, e)
+
+    @staticmethod
+    def _fetch(url, target, name, expected):
         part = target.with_name(target.name + ".part")
-        log.info("Downloading %s/%s", model, file)
+        log.info("Downloading %s", name)
         digest = hashlib.sha256()
         with urllib.request.urlopen(url, timeout=60) as resp, open(part, "wb") as out:
             total = int(resp.headers.get("Content-Length") or 0)
@@ -110,10 +145,10 @@ class ModelFiles:
                 done += len(chunk)
                 if total and done * 10 // total > shown:
                     shown = done * 10 // total
-                    log.info("  %s/%s: %d%% of %d MB", model, file, shown * 10, total >> 20)
-        if digest.hexdigest() != MODELS[model]["files"][file]:
+                    log.info("  %s: %d%% of %d MB", name, shown * 10, total >> 20)
+        if digest.hexdigest() != expected:
             part.unlink()
-            raise ChecksumError(f"{model}/{file} doesn't match its pinned SHA-256; not using it")
+            raise ChecksumError(f"{name} doesn't match its pinned SHA-256; not using it")
         part.replace(target)
 
 
@@ -133,6 +168,7 @@ class Session:
 
         self._session = ort.InferenceSession(str(path), sess_options=session_options(providers), providers=providers)
         self.input_name = self._session.get_inputs()[0].name
+        self.metadata = self._session.get_modelmeta().custom_metadata_map
         self._lock = threading.Lock() if "DmlExecutionProvider" in providers else contextlib.nullcontext()
         log.info("Loaded %s on %s", path.relative_to(path.parents[2]), self._session.get_providers()[0])
 

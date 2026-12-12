@@ -1,6 +1,7 @@
-"""Compare two Immich-ML-API servers on the same pictures and texts: faces, face vectors and CLIP vectors.
+"""Compare two Immich-ML-API servers on the same pictures and texts: faces, face vectors and CLIP vectors, and with
+--ocr the text read in each picture.
 
-    uv run python tools/parity.py http://localhost:3003 http://localhost:3013 PICTURES... [--sample N]
+    uv run python tools/parity.py http://localhost:3003 http://localhost:3013 PICTURES... [--sample N] [--ocr]
 
 PICTURES are files or folders (searched recursively). Prints per-check worst cases and a summary.
 """
@@ -19,6 +20,13 @@ import numpy as np
 
 FACE_MODEL = "buffalo_l"
 CLIP_MODEL = "ViT-B-16-SigLIP-384__webli"
+OCR_MODEL = "PP-OCRv5_mobile"
+OCR_ENTRIES = {
+    "ocr": {
+        "detection": {"modelName": OCR_MODEL, "options": {"maxResolution": 736, "minScore": 0.5}},
+        "recognition": {"modelName": OCR_MODEL, "options": {"minScore": 0.9}},
+    }
+}
 TEXTS = [
     "a woman in a red dress",
     "two people on a beach at sunset",
@@ -71,6 +79,17 @@ def faces_of(response):
     ]
 
 
+def lines_of(response):
+    """(text, 4x2 corners in pixels, box score, text score) per line of an OCR answer."""
+    ocr = response["ocr"]
+    corners = np.asarray(ocr["box"], np.float64).reshape(-1, 4, 2) * [response["imageWidth"], response["imageHeight"]]
+    return list(zip(ocr["text"], corners, ocr["boxScore"], ocr["textScore"], strict=True))
+
+
+def bounds(corners):
+    return [*corners.min(0), *corners.max(0)]
+
+
 def pictures(paths):
     files = []
     for p in map(Path, paths):
@@ -105,6 +124,7 @@ class Comparison:
         self.clip_entries = {"clip": {"visual": {"modelName": CLIP_MODEL}}}
         self.box_iou, self.face_cos, self.score_diff, self.clip_cos, self.text_cos = [], [], [], [], []
         self.count_mismatch, self.skipped, self.seconds = [], 0, {a: 0.0, b: 0.0}
+        self.ocr_same, self.ocr_differs, self.ocr_corner, self.ocr_box_score, self.ocr_text_score = 0, [], [], [], []
 
     def ask(self, url, data):
         start = time.perf_counter()
@@ -137,6 +157,34 @@ class Comparison:
             self.face_cos.append(float(emb @ best[1]))
             self.score_diff.append(abs(score - best[2]))
 
+    def read(self, path):
+        data = path.read_bytes()
+        try:
+            a, b = (lines_of(predict(url, OCR_ENTRIES, image=data)) for url in (self.a, self.b))
+        except urllib.error.HTTPError as e:
+            print(f"skip {path.name}: {e.code} from {e.url}", file=sys.stderr)
+            return
+        if [line[0] for line in a] != [line[0] for line in b]:
+            self.ocr_differs.append((path.name, [line[0] for line in a], [line[0] for line in b]))
+        else:
+            self.ocr_same += 1
+        for text, corners, box_score, text_score in a:
+            best = max(b, key=lambda line, c=corners: iou(bounds(c), bounds(line[1])), default=None)
+            if best is None or best[0] != text:
+                continue
+            self.ocr_corner.append(float(np.abs(corners - best[1]).max()))
+            self.ocr_box_score.append(abs(box_score - best[2]))
+            self.ocr_text_score.append(abs(text_score - best[3]))
+
+    def report_ocr(self):
+        total = self.ocr_same + len(self.ocr_differs)
+        print(f"ocr: same text on {self.ocr_same}/{total} pictures")
+        stats("ocr corner |diff| px", self.ocr_corner)
+        stats("ocr box score |diff|", self.ocr_box_score)
+        stats("ocr text score |diff|", self.ocr_text_score)
+        for name, a, b in self.ocr_differs[:10]:
+            print(f"  {name}: A {a}  B {b}")
+
     def text(self, text):
         entries = {"clip": {"textual": {"modelName": CLIP_MODEL}}}
         a = vector(predict(self.a, entries, text=text)["clip"])
@@ -165,12 +213,20 @@ def main():
     parser.add_argument("--sample", type=int, default=0, help="random sample of this many pictures")
     parser.add_argument("--min-score", type=float, default=0.5)
     parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--ocr", action="store_true", help="compare only the text read in each picture")
     args = parser.parse_args()
 
     files = pictures(args.pictures)
     if args.sample and len(files) > args.sample:
         files = random.Random(args.seed).sample(files, args.sample)
     comparison = Comparison(args.a, args.b, args.min_score)
+    if args.ocr:
+        for n, path in enumerate(files, 1):
+            comparison.read(path)
+            if n % 25 == 0:
+                print(f"... {n}/{len(files)}", file=sys.stderr)
+        comparison.report_ocr()
+        return
     for n, path in enumerate(files, 1):
         comparison.picture(path)
         if n % 25 == 0:

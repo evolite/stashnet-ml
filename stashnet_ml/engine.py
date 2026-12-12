@@ -1,12 +1,12 @@
-"""The three things StashNet asks for: faces with embeddings, a picture vector and a text vector."""
+"""What StashNet asks for: faces with embeddings, picture and text vectors, and the text in a picture."""
 
 import threading
 
 import numpy as np
 
-from . import faces
+from . import faces, ocr
 from .clip import Textual, Visual
-from .models import CLIP_MODEL, FACE_MODEL
+from .models import CLIP_MODEL, FACE_MODEL, OCR_MODEL
 
 
 class Engine:
@@ -16,6 +16,7 @@ class Engine:
         self._lock = threading.Lock()
         self._visual = None
         self._textual = None
+        self._decoder = None
 
     def faces(self, image, min_score):
         rgb = np.asarray(image, dtype=np.uint8)
@@ -40,3 +41,16 @@ class Engine:
                     self.files.path(CLIP_MODEL, "textual/tokenizer_config.json"),
                 )
         return self.sessions.get(CLIP_MODEL, "textual").run(self._textual.tokens(text))[0][0]
+
+    def text_lines(self, image, max_resolution, box_min_score, text_min_score):
+        """Lines of text in reading order: (text, box as 4x2 fractions of width and height, box score, text score)."""
+        boxes, box_scores = ocr.detect(self.sessions.get(OCR_MODEL, "detection"), image, max_resolution, box_min_score)
+        if not len(boxes):
+            return []
+        session = self.sessions.get(OCR_MODEL, "recognition")
+        with self._lock:
+            if self._decoder is None:
+                self._decoder = ocr.CtcDecoder(session.metadata["character"].splitlines())
+        texts, text_scores = ocr.recognize(session, self._decoder, image, boxes)
+        boxes = boxes / np.array([image.width, image.height], dtype=np.float32)
+        return [line for line in zip(texts, boxes, box_scores, text_scores, strict=True) if line[3] > text_min_score]

@@ -1,4 +1,4 @@
-"""Time Immich-ML-API servers on the same pictures: faces, picture vectors and text vectors.
+"""Time Immich-ML-API servers on the same pictures: faces, picture vectors, text vectors and OCR.
 
     uv run python tools/bench.py URL [URL...] --pictures PICTURES... [--sample 40] [--clients 1 4]
 
@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from parity import CLIP_MODEL, FACE_MODEL, TEXTS, pictures, predict  # noqa: E402
+from parity import CLIP_MODEL, FACE_MODEL, OCR_ENTRIES, TEXTS, pictures, predict  # noqa: E402
 
 TASKS = {
     "faces": {
@@ -26,6 +26,7 @@ TASKS = {
     },
     "picture": {"clip": {"visual": {"modelName": CLIP_MODEL}}},
     "text": {"clip": {"textual": {"modelName": CLIP_MODEL}}},
+    "ocr": OCR_ENTRIES,
 }
 
 
@@ -54,6 +55,7 @@ def main():
     parser.add_argument("--sample", type=int, default=40)
     parser.add_argument("--clients", type=int, nargs="+", default=[1, 4])
     parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--tasks", nargs="+", choices=list(TASKS), default=list(TASKS))
     args = parser.parse_args()
 
     files = pictures(args.pictures)
@@ -67,9 +69,9 @@ def main():
     print(f"{len(images)} pictures, {len(texts)} texts\n")
     print(f"{'server':28} {'task':8} {'clients':>7} {'median ms':>10} {'p90 ms':>8} {'calls/s':>8}")
     for url in args.urls:
-        for task in TASKS:
+        for task in args.tasks:
             call(url, task, texts[0] if task == "text" else images[0])
-        for task in TASKS:
+        for task in args.tasks:
             payloads = texts if task == "text" else images
             for clients in args.clients:
                 median, p90, rate = run(url, task, payloads, clients)

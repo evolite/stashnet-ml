@@ -3,17 +3,21 @@
 import io
 import json
 import logging
+import math
 import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from PIL import Image
 
 from . import __version__
-from .models import CLIP_MODEL, FACE_MODEL
+from .models import CLIP_MODEL, FACE_MODEL, OCR_MODEL
 
 log = logging.getLogger("stashnet_ml")
 
 DEFAULT_MIN_SCORE = 0.7
+OCR_MAX_RESOLUTION = 736
+OCR_BOX_MIN_SCORE = 0.5
+OCR_TEXT_MIN_SCORE = 0.9
 MAX_BODY = 64 << 20
 
 
@@ -66,7 +70,7 @@ def read_entries(fields):
         raise HTTPError(422, "entries must be a JSON object") from e
     if not isinstance(entries, dict) or not entries:
         raise HTTPError(422, "entries must be a JSON object")
-    unknown = set(entries) - {"facial-recognition", "clip"}
+    unknown = set(entries) - {"facial-recognition", "clip", "ocr"}
     if unknown:
         raise HTTPError(422, f"unsupported task {min(unknown)!r}")
     return entries
@@ -104,6 +108,41 @@ def clip_task(engine, task, image, text):
     return vector_json(engine.text_vector(text))
 
 
+def option(entry, name, default, kind):
+    value = (entry.get("options") or {}).get(name, default)
+    try:
+        value = kind(value)
+    except (TypeError, ValueError) as e:
+        raise HTTPError(422, f"{name} must be a number") from e
+    if not math.isfinite(value) or value < 0:
+        raise HTTPError(422, f"{name} must be a number 0 or above")
+    return value
+
+
+def ocr_task(engine, task, image):
+    if not isinstance(task, dict) or set(task) != {"detection", "recognition"}:
+        raise HTTPError(422, "ocr needs detection and recognition")
+    wanted_model(task["detection"], OCR_MODEL)
+    wanted_model(task["recognition"], OCR_MODEL)
+    if image is None:
+        raise HTTPError(400, "ocr needs an image")
+    max_resolution = option(task["detection"], "maxResolution", OCR_MAX_RESOLUTION, int)
+    if max_resolution < 32:
+        raise HTTPError(422, "maxResolution must be 32 or above")
+    lines = engine.text_lines(
+        image,
+        max_resolution,
+        option(task["detection"], "minScore", OCR_BOX_MIN_SCORE, float),
+        option(task["recognition"], "minScore", OCR_TEXT_MIN_SCORE, float),
+    )
+    return {
+        "text": [text for text, *_ in lines],
+        "box": [float(v) for _, box, *_ in lines for v in box.reshape(-1)],
+        "boxScore": [float(score) for _, _, score, _ in lines],
+        "textScore": [float(score) for *_, score in lines],
+    }
+
+
 def predict(engine, fields):
     entries = read_entries(fields)
     image = decode_image(fields["image"]) if "image" in fields else None
@@ -115,6 +154,8 @@ def predict(engine, fields):
         response["facial-recognition"] = face_task(engine, entries["facial-recognition"], image)
     if "clip" in entries:
         response["clip"] = clip_task(engine, entries["clip"], image, text)
+    if "ocr" in entries:
+        response["ocr"] = ocr_task(engine, entries["ocr"], image)
     if image is not None:
         response["imageHeight"], response["imageWidth"] = image.height, image.width
     return response

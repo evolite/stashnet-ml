@@ -1,4 +1,4 @@
-"""Smoke test for a running server: /ping, faces, and picture and text vectors of the right size.
+"""Smoke test for a running server: /ping, faces, picture and text vectors of the right size, and OCR.
 
 python tools/smoke.py http://127.0.0.1:3003
 """
@@ -13,7 +13,7 @@ from pathlib import Path
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
-from parity import CLIP_MODEL, FACE_MODEL, predict  # noqa: E402
+from parity import CLIP_MODEL, FACE_MODEL, OCR_ENTRIES, predict  # noqa: E402
 
 
 def main():
@@ -44,6 +44,8 @@ def main():
     image = json.loads(predict(url, {"clip": {"visual": {"modelName": CLIP_MODEL}}}, image=picture)["clip"])
     text = json.loads(predict(url, {"clip": {"textual": {"modelName": CLIP_MODEL}}}, text="a red dress")["clip"])
     assert len(image) == 768 and len(text) == 768
+    lines = predict(url, OCR_ENTRIES, image=picture)["ocr"]
+    assert lines["text"] == [] and lines["box"] == [], lines
     print("smoke ok")
 
 
