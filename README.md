@@ -1,0 +1,82 @@
+# stashnet-ml
+
+The ML server for [StashNet](https://github.com/evolite/stashnet), without Docker.
+
+StashNet needs a server that finds faces and turns pictures and text into vectors. Until now that was [Immich ML](https://immich.app/docs/install/environment-variables#machine-learning), which runs only in Docker. stashnet-ml runs the **same models** and answers the **same API**, straight on Windows, macOS or Linux:
+
+- `buffalo_l` for faces (detection + recognition)
+- `ViT-B-16-SigLIP-384__webli` for visual search (pictures and text)
+
+Because the models and the steps around them are the same, its vectors match Immich ML's: your face gallery, external face databases and search index stay valid, and you can switch between the two at any time.
+
+## GPU
+
+| System | Runs on |
+|---|---|
+| Windows | DirectML: AMD, Intel and NVIDIA GPUs |
+| macOS | CoreML (Apple Silicon) |
+| Linux | CPU; NVIDIA with `onnxruntime-gpu` (below) |
+
+AMD GPUs on Linux: use Immich ML's `-rocm` image instead.
+
+## Install
+
+Needs Python 3.10 or newer and [uv](https://docs.astral.sh/uv/) (or pipx).
+
+```
+uv tool install git+https://github.com/evolite/stashnet-ml
+stashnet-ml
+```
+
+The first start downloads the models (about 1 GB) from Hugging Face into:
+
+- Windows: `%LOCALAPPDATA%\stashnet-ml\models`
+- macOS: `~/Library/Application Support/stashnet-ml/models`
+- Linux: `~/.local/share/stashnet-ml/models`
+
+NVIDIA on Linux: `uv tool install git+https://github.com/evolite/stashnet-ml --with onnxruntime-gpu`, after which `onnxruntime-gpu` provides CUDA (uninstall the plain `onnxruntime` from the tool's environment if both end up installed).
+
+## Connect StashNet
+
+In Stash, Settings → Plugins → StashNet, set **ML server URL** to:
+
+- Stash on the same machine: `http://localhost:3003`
+- Stash in Docker on the same machine, or on another machine: start stashnet-ml with `--host 0.0.0.0` and use `http://<this machine's address>:3003`
+
+## Options
+
+```
+stashnet-ml [--host 127.0.0.1] [--port 3003] [--models-dir DIR] [--device auto|gpu|cpu] [--download] [--verbose]
+```
+
+- `--models-dir` can point at an existing Immich ML cache folder; nothing is downloaded again.
+- `--download` only downloads the models, then exits.
+- `--device cpu` (or `STASHNET_ML_DEVICE=cpu`) ignores the GPU.
+
+## API
+
+The subset of the Immich ML API that StashNet uses: `GET /ping`, and `POST /predict` with `facial-recognition` (detection + recognition, `buffalo_l`) and `clip` (visual or textual, `ViT-B-16-SigLIP-384__webli`). Any other model or task answers 422.
+
+## Same vectors as Immich ML
+
+`tools/parity.py` sends the same pictures and texts to two servers and compares the answers:
+
+```
+uv run python tools/parity.py http://localhost:3003 http://localhost:3013 PICTURES... --sample 200
+```
+
+Against Immich ML v3.4.2 (185 pictures, 210 faces, 8 texts):
+
+| | vs Immich ML CPU | vs Immich ML ROCm |
+|---|---|---|
+| face boxes (IoU) | 1.0 | 1.0 |
+| face scores | identical | identical |
+| face vectors (min cosine) | 0.999997 | 0.999993 |
+| picture vectors (min cosine) | 1.0 | 1.0 |
+| text vectors (min cosine) | 1.0 | 1.0 |
+
+Immich ML's own CPU and ROCm builds differ by the same amount (0.999993). OpenCV stays below 5: OpenCV 5 aligns faces slightly differently (min cosine 0.9996).
+
+## Licence
+
+The code is MIT. The `buffalo_l` model weights are from [insightface](https://github.com/deepinsight/insightface) and are for **non-commercial use only**. The SigLIP weights are Apache-2.0. The model files are the ONNX exports published by the Immich project on Hugging Face (`immich-app/buffalo_l`, `immich-app/ViT-B-16-SigLIP-384__webli`).
