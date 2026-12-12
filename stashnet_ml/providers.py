@@ -1,8 +1,15 @@
 """Which onnxruntime execution providers to use: a GPU one when this build has it, else the CPU."""
 
 import os
+from pathlib import Path
 
-GPU_PROVIDERS = ("CUDAExecutionProvider", "DmlExecutionProvider", "CoreMLExecutionProvider")
+GPU_PROVIDERS = (
+    "CUDAExecutionProvider",
+    "MIGraphXExecutionProvider",
+    "DmlExecutionProvider",
+    "CoreMLExecutionProvider",
+)
+MIGRAPHX = "MIGraphXExecutionProvider"
 
 
 def pick_providers(device=None):
@@ -27,3 +34,18 @@ def session_options(providers):
         options.enable_mem_pattern = False
         options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
     return options
+
+
+def provider_config(providers, cache_dir):
+    """The providers with their options: MIGraphX keeps compiled models in cache_dir, so it compiles each only once."""
+    if MIGRAPHX not in providers:
+        return providers
+    Path(cache_dir).mkdir(
+        parents=True, exist_ok=True
+    )  # MIGraphX doesn't make it, and fails the call when it can't save
+    return [(p, {"migraphx_model_cache_dir": str(cache_dir)}) if p == MIGRAPHX else p for p in providers]
+
+
+def padded_size(n, largest=64):
+    """The batch size to run n inputs at: the next power of two, so MIGraphX compiles only a few shapes."""
+    return min(largest, 1 << max(0, n - 1).bit_length())

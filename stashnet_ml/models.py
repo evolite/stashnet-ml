@@ -11,7 +11,9 @@ import time
 import urllib.request
 from pathlib import Path
 
-from .providers import session_options
+import numpy as np
+
+from .providers import MIGRAPHX, padded_size, provider_config, session_options
 
 log = logging.getLogger("stashnet_ml")
 
@@ -128,19 +130,40 @@ def sha256_file(path):
 class Session:
     """One onnxruntime session. Calls run in parallel, except on DirectML, whose sessions take one call at a time."""
 
-    def __init__(self, path, providers):
+    def __init__(self, path, providers, cache_dir=None):
         import onnxruntime as ort
 
-        self._session = ort.InferenceSession(str(path), sess_options=session_options(providers), providers=providers)
+        config = provider_config(providers, cache_dir or path.parent / "migraphx")
+        self._session = ort.InferenceSession(str(path), sess_options=session_options(providers), providers=config)
         self.input_name = self._session.get_inputs()[0].name
         self._lock = threading.Lock() if "DmlExecutionProvider" in providers else contextlib.nullcontext()
+        self._pad = MIGRAPHX in providers
         log.info("Loaded %s on %s", path.relative_to(path.parents[2]), self._session.get_providers()[0])
 
     def run(self, inputs):
         if not isinstance(inputs, dict):
-            inputs = {self.input_name: inputs}
+            return self._run_batch(inputs)
         with self._lock:
             return self._session.run(None, inputs)
+
+    def _run_batch(self, batch):
+        if not self._pad:
+            with self._lock:
+                return self._session.run(None, {self.input_name: batch})
+        parts = []
+        step = padded_size(len(batch))
+        for start in range(0, len(batch), step):
+            chunk = batch[start : start + step]
+            n, size = len(chunk), padded_size(len(chunk))
+            if n < size:
+                chunk = np.concatenate([chunk, np.zeros((size - n, *chunk.shape[1:]), chunk.dtype)])
+            with self._lock:
+                outs = self._session.run(None, {self.input_name: chunk})
+            # only outputs with a batch axis lose the padding (face detection's have none: it runs one picture)
+            parts.append([out[:n] if n < size and out.ndim and out.shape[0] == size else out for out in outs])
+        if len(parts) == 1:
+            return parts[0]
+        return [np.concatenate(outs) for outs in zip(*parts, strict=True)]
 
 
 class Sessions:
@@ -162,7 +185,8 @@ class Sessions:
         key = (model, part)
         with self._lock:
             if key not in self._sessions:
-                self._sessions[key] = Session(self.files.path(model, f"{part}/model.onnx"), self.providers)
+                path = self.files.path(model, f"{part}/model.onnx")
+                self._sessions[key] = Session(path, self.providers, self.files.root / "migraphx" / model / part)
             self._used[key] = self._clock()
             return self._sessions[key]
 
