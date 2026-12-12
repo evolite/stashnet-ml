@@ -68,7 +68,7 @@ def main(argv=None):
     log.info("stashnet-ml %s, models in %s, providers %s", __version__, files.root, ", ".join(providers))
     threading.Thread(target=download_in_background, args=(files,), name="download", daemon=True).start()
     server = Server((args.host, args.port), Engine(Sessions(files, providers)))
-    log.info("Listening on http://%s:%d", args.host, args.port)
+    log.info("Listening on %s port %d", args.host, args.port)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

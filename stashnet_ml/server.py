@@ -6,7 +6,7 @@ import logging
 import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from PIL import Image, UnidentifiedImageError
+from PIL import Image
 
 from . import __version__
 from .models import CLIP_MODEL, FACE_MODEL
@@ -42,7 +42,7 @@ def decode_image(data):
     try:
         image = Image.open(io.BytesIO(data))
         image.load()
-    except (UnidentifiedImageError, OSError) as e:
+    except OSError as e:
         raise HTTPError(400, f"can't read the picture: {e}") from e
     if image.width == 0 or image.height == 0:
         raise HTTPError(400, "Image has zero width or height")
@@ -59,7 +59,7 @@ def wanted_model(entry, name):
         raise HTTPError(422, f"stashnet-ml only runs {name}, not {got!r}")
 
 
-def predict(engine, fields):
+def read_entries(fields):
     try:
         entries = json.loads(fields["entries"])
     except (KeyError, ValueError) as e:
@@ -68,44 +68,53 @@ def predict(engine, fields):
         raise HTTPError(422, "entries must be a JSON object")
     unknown = set(entries) - {"facial-recognition", "clip"}
     if unknown:
-        raise HTTPError(422, f"unsupported task {sorted(unknown)[0]!r}")
+        raise HTTPError(422, f"unsupported task {min(unknown)!r}")
+    return entries
+
+
+def face_task(engine, task, image):
+    if not isinstance(task, dict) or set(task) != {"detection", "recognition"}:
+        raise HTTPError(422, "facial-recognition needs detection and recognition")
+    wanted_model(task["detection"], FACE_MODEL)
+    wanted_model(task["recognition"], FACE_MODEL)
+    if image is None:
+        raise HTTPError(400, "facial-recognition needs an image")
+    min_score = float((task["detection"].get("options") or {}).get("minScore", DEFAULT_MIN_SCORE))
+    return [
+        {
+            "boundingBox": {"x1": float(x1), "y1": float(y1), "x2": float(x2), "y2": float(y2)},
+            "embedding": vector_json(embedding),
+            "score": float(score),
+        }
+        for (x1, y1, x2, y2), score, embedding in engine.faces(image, min_score)
+    ]
+
+
+def clip_task(engine, task, image, text):
+    if not isinstance(task, dict) or len(task) != 1 or next(iter(task)) not in ("visual", "textual"):
+        raise HTTPError(422, "clip needs one of visual or textual")
+    kind, entry = next(iter(task.items()))
+    wanted_model(entry, CLIP_MODEL)
+    if kind == "visual":
+        if image is None:
+            raise HTTPError(400, "clip visual needs an image")
+        return vector_json(engine.image_vector(image))
+    if text is None:
+        raise HTTPError(400, "clip textual needs a text")
+    return vector_json(engine.text_vector(text))
+
+
+def predict(engine, fields):
+    entries = read_entries(fields)
     image = decode_image(fields["image"]) if "image" in fields else None
     text = fields["text"].decode("utf-8") if "text" in fields else None
     if image is None and text is None:
         raise HTTPError(400, "Either image or text must be provided")
-
     response = {}
     if "facial-recognition" in entries:
-        task = entries["facial-recognition"]
-        if not isinstance(task, dict) or set(task) != {"detection", "recognition"}:
-            raise HTTPError(422, "facial-recognition needs detection and recognition")
-        wanted_model(task["detection"], FACE_MODEL)
-        wanted_model(task["recognition"], FACE_MODEL)
-        if image is None:
-            raise HTTPError(400, "facial-recognition needs an image")
-        min_score = float((task["detection"].get("options") or {}).get("minScore", DEFAULT_MIN_SCORE))
-        response["facial-recognition"] = [
-            {
-                "boundingBox": {"x1": float(x1), "y1": float(y1), "x2": float(x2), "y2": float(y2)},
-                "embedding": vector_json(embedding),
-                "score": float(score),
-            }
-            for (x1, y1, x2, y2), score, embedding in engine.faces(image, min_score)
-        ]
+        response["facial-recognition"] = face_task(engine, entries["facial-recognition"], image)
     if "clip" in entries:
-        task = entries["clip"]
-        if not isinstance(task, dict) or len(task) != 1 or next(iter(task)) not in ("visual", "textual"):
-            raise HTTPError(422, "clip needs one of visual or textual")
-        kind, entry = next(iter(task.items()))
-        wanted_model(entry, CLIP_MODEL)
-        if kind == "visual":
-            if image is None:
-                raise HTTPError(400, "clip visual needs an image")
-            response["clip"] = vector_json(engine.image_vector(image))
-        else:
-            if text is None:
-                raise HTTPError(400, "clip textual needs a text")
-            response["clip"] = vector_json(engine.text_vector(text))
+        response["clip"] = clip_task(engine, entries["clip"], image, text)
     if image is not None:
         response["imageHeight"], response["imageWidth"] = image.height, image.width
     return response

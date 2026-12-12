@@ -78,7 +78,7 @@ def pictures(paths):
     return files
 
 
-def stats(name, values, worst_first="low"):
+def stats(name, values):
     if not values:
         print(f"{name:24} no values")
         return
@@ -87,6 +87,74 @@ def stats(name, values, worst_first="low"):
         f"{name:24} n={len(a):5}  min={a.min():.6f}  p1={np.percentile(a, 1):.6f}  "
         f"median={np.median(a):.6f}  max={a.max():.6f}"
     )
+
+
+def best_match(box, faces):
+    return max(faces, key=lambda f, box=box: iou(box, f[0]))
+
+
+class Comparison:
+    def __init__(self, a, b, min_score):
+        self.a, self.b = a, b
+        self.face_entries = {
+            "facial-recognition": {
+                "detection": {"modelName": FACE_MODEL, "options": {"minScore": min_score}},
+                "recognition": {"modelName": FACE_MODEL},
+            }
+        }
+        self.clip_entries = {"clip": {"visual": {"modelName": CLIP_MODEL}}}
+        self.box_iou, self.face_cos, self.score_diff, self.clip_cos, self.text_cos = [], [], [], [], []
+        self.count_mismatch, self.skipped, self.seconds = [], 0, {a: 0.0, b: 0.0}
+
+    def ask(self, url, data):
+        start = time.perf_counter()
+        answer = (
+            faces_of(predict(url, self.face_entries, image=data)),
+            vector(predict(url, self.clip_entries, image=data)["clip"]),
+        )
+        self.seconds[url] += time.perf_counter() - start
+        return answer
+
+    def picture(self, path):
+        data = path.read_bytes()
+        try:
+            faces_a, clip_a = self.ask(self.a, data)
+            faces_b, clip_b = self.ask(self.b, data)
+        except urllib.error.HTTPError as e:
+            self.skipped += 1
+            print(f"skip {path.name}: {e.code} from {e.url}", file=sys.stderr)
+            return
+        self.clip_cos.append(float(clip_a @ clip_b))
+        if len(faces_a) != len(faces_b):
+            scores_a = [round(s, 3) for *_, s in faces_a]
+            scores_b = [round(s, 3) for *_, s in faces_b]
+            self.count_mismatch.append((path.name, len(faces_a), len(faces_b), scores_a, scores_b))
+        if not faces_b:
+            return
+        for box, emb, score in faces_a:
+            best = best_match(box, faces_b)
+            self.box_iou.append(iou(box, best[0]))
+            self.face_cos.append(float(emb @ best[1]))
+            self.score_diff.append(abs(score - best[2]))
+
+    def text(self, text):
+        entries = {"clip": {"textual": {"modelName": CLIP_MODEL}}}
+        a = vector(predict(self.a, entries, text=text)["clip"])
+        b = vector(predict(self.b, entries, text=text)["clip"])
+        self.text_cos.append(float(a @ b))
+
+    def report(self, total):
+        print(f"A = {self.a}\nB = {self.b}\npictures: {total - self.skipped} compared, {self.skipped} skipped")
+        for url, s in self.seconds.items():
+            print(f"time {url}: {s:.1f}s")
+        stats("face box IoU", self.box_iou)
+        stats("face embedding cosine", self.face_cos)
+        stats("face score |diff|", self.score_diff)
+        stats("clip image cosine", self.clip_cos)
+        stats("clip text cosine", self.text_cos)
+        print(f"face count differs on {len(self.count_mismatch)} pictures")
+        for name, na, nb, sa, sb in self.count_mismatch[:10]:
+            print(f"  {name}: A {na} {sa}  B {nb} {sb}")
 
 
 def main():
@@ -102,73 +170,14 @@ def main():
     files = pictures(args.pictures)
     if args.sample and len(files) > args.sample:
         files = random.Random(args.seed).sample(files, args.sample)
-    face_entries = {
-        "facial-recognition": {
-            "detection": {"modelName": FACE_MODEL, "options": {"minScore": args.min_score}},
-            "recognition": {"modelName": FACE_MODEL},
-        }
-    }
-    clip_entries = {"clip": {"visual": {"modelName": CLIP_MODEL}}}
-
-    box_iou, face_cos, score_diff, clip_cos, text_cos = [], [], [], [], []
-    count_mismatch, skipped, seconds = [], 0, {args.a: 0.0, args.b: 0.0}
+    comparison = Comparison(args.a, args.b, args.min_score)
     for n, path in enumerate(files, 1):
-        data = path.read_bytes()
-        answers = {}
-        try:
-            for url in (args.a, args.b):
-                start = time.perf_counter()
-                answers[url] = (
-                    faces_of(predict(url, face_entries, image=data)),
-                    vector(predict(url, clip_entries, image=data)["clip"]),
-                )
-                seconds[url] += time.perf_counter() - start
-        except urllib.error.HTTPError as e:
-            skipped += 1
-            print(f"skip {path.name}: {e.code} from {url}", file=sys.stderr)
-            continue
-        (faces_a, clip_a), (faces_b, clip_b) = answers[args.a], answers[args.b]
-        clip_cos.append(float(clip_a @ clip_b))
-        if len(faces_a) != len(faces_b):
-            count_mismatch.append(
-                (
-                    path.name,
-                    len(faces_a),
-                    len(faces_b),
-                    [round(s, 3) for *_, s in faces_a],
-                    [round(s, 3) for *_, s in faces_b],
-                )
-            )
-        for box, emb, score in faces_a:
-            if not faces_b:
-                break
-            best = max(faces_b, key=lambda f: iou(box, f[0]))
-            box_iou.append(iou(box, best[0]))
-            face_cos.append(float(emb @ best[1]))
-            score_diff.append(abs(score - best[2]))
+        comparison.picture(path)
         if n % 25 == 0:
             print(f"... {n}/{len(files)}", file=sys.stderr)
-
     for text in TEXTS:
-        entries = {"clip": {"textual": {"modelName": CLIP_MODEL}}}
-        text_cos.append(
-            float(
-                vector(predict(args.a, entries, text=text)["clip"])
-                @ vector(predict(args.b, entries, text=text)["clip"])
-            )
-        )
-
-    print(f"A = {args.a}\nB = {args.b}\npictures: {len(files) - skipped} compared, {skipped} skipped")
-    for url, s in seconds.items():
-        print(f"time {url}: {s:.1f}s")
-    stats("face box IoU", box_iou)
-    stats("face embedding cosine", face_cos)
-    stats("face score |diff|", score_diff)
-    stats("clip image cosine", clip_cos)
-    stats("clip text cosine", text_cos)
-    print(f"face count differs on {len(count_mismatch)} pictures")
-    for name, na, nb, sa, sb in count_mismatch[:10]:
-        print(f"  {name}: A {na} {sa}  B {nb} {sb}")
+        comparison.text(text)
+    comparison.report(len(files))
 
 
 if __name__ == "__main__":
