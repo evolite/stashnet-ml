@@ -1,6 +1,6 @@
 # Same results as Immich ML
 
-stashnet-ml uses the same ONNX files as Immich ML (pinned by SHA-256) and follows its preprocessing step by step: detection, face alignment, picture resizing, text tokenising, and for OCR the text box post-processing, line crops and decoding. Vectors stored from Immich ML stay valid, and a client can switch between the two.
+stashnet-ml uses the same ONNX files as Immich ML (pinned by SHA-256) and follows its preprocessing step by step: detection, face alignment, picture resizing, text tokenising, and for OCR the picture scaling, line order, line crops and input widths. Vectors stored from Immich ML stay valid, and a client can switch between the two.
 
 ## Measured
 
@@ -22,7 +22,8 @@ OCR, against Immich ML v3.4.2 on the CPU (751 frames, 312 lines of text):
 |---|---|
 | Text | identical on every frame |
 | Box corners | within 0.00002 px |
-| Box and text scores | identical |
+| Box scores | identical |
+| Text scores | within 0.0007 |
 
 Immich ML's ROCm build pads pictures to fixed sizes before detection, so its OCR boxes can differ slightly from its own CPU build; it is not compared here.
 

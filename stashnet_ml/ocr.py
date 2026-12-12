@@ -1,8 +1,9 @@
-"""PP-OCRv5 mobile text detection (DB) and recognition (SVTR + CTC), as Immich ML runs them with onnxruntime.
+"""PP-OCRv5 mobile text detection (DB) and recognition (SVTR + CTC).
 
-The steps follow Immich ML's immich_ml/models/ocr in the same order and precision, so boxes and texts match it on
-the CPU. The DB post-processing is adapted from RapidOCR (Apache-2.0, rapidocr/ch_ppocr_det/utils.py @ v3.4);
-see THIRD_PARTY_NOTICES.md for the changes.
+Based on RapidOCR (Apache-2.0): the DB post-processing (rapidocr/ch_ppocr_det/utils.py), the line crop
+(rapidocr/utils/process_img.py) and the CTC decoding (rapidocr/ch_ppocr_rec/utils.py), changed as
+THIRD_PARTY_NOTICES.md lists. The picture scaling, line order and input widths are set so the results match
+Immich ML's (docs/parity.md).
 """
 
 import math
@@ -12,221 +13,156 @@ import numpy as np
 from PIL import Image
 
 MIN_SIDE = 32
-REC_HEIGHT = 48
-REC_WIDTHS = (224, 2048)
-SCALE = np.float32(1.0 / 127.5)
+BINARY_THRESHOLD = 0.3
+MAX_CANDIDATES = 1000
+UNCLIP_RATIO = 1.6
+MIN_BOX_SIDE = 3
 LINE_GAP = 10
+REC_HEIGHT = 48
+MIN_INPUT_WIDTH, MAX_INPUT_WIDTH = 224, 2048
+SCALE = np.float32(2 / 255)
+DILATE = np.ones((2, 2), dtype=np.uint8)
 
 
-def round32(value):
-    return int(round(value / 32) * 32)
+def no_boxes():
+    return np.empty((0, 4, 2), dtype=np.float32), np.empty(0, dtype=np.float32)
 
 
-def blob(rgb):
-    """RGB uint8 HxWx3 to BGR float32 1x3xHxW in [-1, 1], in the same float32 steps as Immich."""
-    out = np.empty((1, 3, *rgb.shape[:2]), dtype=np.float32)
-    for channel in range(3):
-        plane = out[0, 2 - channel]
-        np.multiply(rgb[:, :, channel], SCALE, out=plane)
-        plane -= 1.0
-    return out
+def to_input(rgb):
+    """RGB uint8 HxWx3 to the BGR float32 3xHxW in [-1, 1] that PaddleOCR models take."""
+    return np.ascontiguousarray(rgb[:, :, ::-1].transpose(2, 0, 1) * SCALE - np.float32(1))
 
 
-def order_points_clockwise(points):
-    """Order each group of four points as top-left, top-right, bottom-right, bottom-left."""
-    by_x = np.take_along_axis(points, np.argsort(points[..., 0], axis=-1)[..., None], axis=-2)
-    pairs = by_x.reshape(*points.shape[:-2], 2, 2, 2)
-    first, second = pairs[..., 0, :], pairs[..., 1, :]
-    swap = (first[..., 1] > second[..., 1])[..., None]
-    top, bottom = np.where(swap, second, first), np.where(swap, first, second)
-    return np.concatenate([top, bottom[..., ::-1, :]], axis=-2)
+def multiple_of_32(value):
+    return max(MIN_SIDE, int(round(value / 32)) * 32)
 
 
-def _span(values, limit):
-    lo, hi = math.floor(values.min()), math.ceil(values.max())
-    return min(max(lo, 0), limit - 1), min(max(hi, 0), limit - 1)
+def detection_size(width, height, max_resolution):
+    """Size to run detection at: the short side at most max_resolution, both sides multiples of 32."""
+    shrink = min(1.0, max_resolution / min(width, height))
+    return multiple_of_32(width * shrink), multiple_of_32(height * shrink)
 
 
-class DBPostProcess:
-    """Differentiable Binarization: probability map to text quadrilaterals and their mean probability."""
-
-    def __init__(self, thresh=0.3, max_candidates=1000, unclip_ratio=1.6, use_dilation=True):
-        self.thresh = thresh
-        self.max_candidates = max_candidates
-        self.unclip_ratio = unclip_ratio
-        self.min_size = 3
-        self.dilation_kernel = np.ones((2, 2), dtype=np.uint8) if use_dilation else None
-
-    def __call__(self, probs, height, width, box_thresh):
-        mask = (probs > self.thresh).view(np.uint8)
-        if self.dilation_kernel is not None:
-            cv2.dilate(mask, self.dilation_kernel, dst=mask)
-        boxes, scores = self.boxes_from_bitmap(probs, mask, width, height, box_thresh)
-        return self.filter(boxes, scores, height, width)
-
-    def boxes_from_bitmap(self, probs, bitmap, dest_width, dest_height, box_thresh):
-        height, width = bitmap.shape
-        contours, _ = cv2.findContours(bitmap, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
-        boxes, scores = [], []
-        for contour in contours[: self.max_candidates]:
-            rect = cv2.minAreaRect(contour)
-            if min(rect[1]) < self.min_size:
-                continue
-            score = box_score(probs, cv2.boxPoints(rect))
-            if box_thresh > score:
-                continue
-            box, short_side = self.unclip(rect)
-            if short_side < self.min_size + 2:
-                continue
-            boxes.append(box)
-            scores.append(score)
-        if not boxes:
-            return np.empty((0, 4, 2), dtype=np.float32), np.empty(0, dtype=np.float32)
-        scaled = np.stack(boxes)
-        scaled *= [dest_width / width, dest_height / height]
-        np.clip(np.round(scaled, out=scaled), 0, [dest_width, dest_height], out=scaled)
-        return scaled, np.array(scores, dtype=np.float32)
-
-    def unclip(self, rect):
-        width, height = rect[1]
-        grow = width * height * self.unclip_ratio / (width + height)
-        points = cv2.boxPoints((rect[0], (width + grow, height + grow), rect[2])).astype(np.float32, copy=False)
-        return points, min(width, height) + grow
-
-    @staticmethod
-    def filter(boxes, scores, height, width):
-        if len(boxes) == 0:
-            return boxes, scores
-        boxes = order_points_clockwise(boxes)
-        np.clip(boxes, 0, [width - 1, height - 1], out=boxes)
-        sides = boxes[:, 1:4:2] - boxes[:, :1]
-        np.square(sides, out=sides)
-        keep = sides.sum(2).min(1) >= 16
-        return boxes[keep], scores[keep]
+def clockwise(points):
+    """Four points ordered top-left, top-right, bottom-right, bottom-left."""
+    by_x = points[np.argsort(points[:, 0], kind="stable")]
+    top_left, bottom_left = by_x[:2][np.argsort(by_x[:2, 1], kind="stable")]
+    top_right, bottom_right = by_x[2:][np.argsort(by_x[2:, 1], kind="stable")]
+    return np.array([top_left, top_right, bottom_right, bottom_left], dtype=np.float32)
 
 
-def box_score(probs, poly):
-    """Mean probability inside the polygon."""
-    h, w = probs.shape[:2]
-    xs, ys = poly.reshape(-1, 2).T
-    xmin, xmax = _span(xs, w)
-    ymin, ymax = _span(ys, h)
-    mask = np.zeros((ymax - ymin + 1, xmax - xmin + 1), dtype=np.uint8)
-    cv2.fillPoly(mask, poly.reshape(1, -1, 2).astype(np.int32), 1, offset=(-xmin, -ymin))
-    return cv2.mean(probs[ymin : ymax + 1, xmin : xmax + 1], mask)[0]
+def mean_inside(probs, points):
+    """Mean probability inside a quadrilateral."""
+    h, w = probs.shape
+    x0, y0 = np.clip(np.floor(points.min(0)), 0, [w - 1, h - 1]).astype(int)
+    x1, y1 = np.clip(np.ceil(points.max(0)), 0, [w - 1, h - 1]).astype(int)
+    mask = np.zeros((y1 - y0 + 1, x1 - x0 + 1), dtype=np.uint8)
+    cv2.fillPoly(mask, [(points - [x0, y0]).astype(np.int32)], 1)
+    return cv2.mean(probs[y0 : y1 + 1, x0 : x1 + 1], mask)[0]
 
 
-POSTPROCESS = DBPostProcess()
+def grown(rect):
+    """The rectangle offset outwards by area * UNCLIP_RATIO / perimeter on every side, and its shorter side."""
+    center, (w, h), angle = rect
+    grow = 2 * (w * h * UNCLIP_RATIO / (2 * (w + h)))
+    return cv2.boxPoints((center, (w + grow, h + grow), angle)), min(w, h) + grow
+
+
+def text_boxes(probs, width, height, min_score):
+    """DB post-processing: probability map to text quadrilaterals in picture pixels, and their scores."""
+    mask = cv2.dilate((probs > BINARY_THRESHOLD).astype(np.uint8), DILATE)
+    contours, _ = cv2.findContours(mask, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+    to_picture = (width / probs.shape[1], height / probs.shape[0])
+    boxes, scores = [], []
+    for contour in contours[:MAX_CANDIDATES]:
+        rect = cv2.minAreaRect(contour)
+        if min(rect[1]) < MIN_BOX_SIDE:
+            continue
+        score = mean_inside(probs, cv2.boxPoints(rect))
+        if score < min_score:
+            continue
+        points, short_side = grown(rect)
+        if short_side < MIN_BOX_SIDE + 2:
+            continue
+        points = np.clip(np.round((points * to_picture).astype(np.float32)), 0, [width, height])
+        box = np.clip(clockwise(points), 0, [width - 1, height - 1]).astype(np.float32)
+        if min(np.linalg.norm(box[1] - box[0]), np.linalg.norm(box[3] - box[0])) < 4:
+            continue
+        boxes.append(box)
+        scores.append(score)
+    if not boxes:
+        return no_boxes()
+    return np.stack(boxes), np.array(scores, dtype=np.float32)
 
 
 def reading_order(boxes):
-    """Indices of `boxes` top to bottom, then left to right within a line."""
-    y_order = np.argsort(boxes[:, 0, 1], kind="stable")
-    lines = np.zeros(len(boxes), dtype=np.int32)
-    np.cumsum(np.diff(boxes[y_order, 0, 1]) >= LINE_GAP, out=lines[1:])
-    return y_order[np.argsort(lines * 1e6 + boxes[y_order, 0, 0], kind="stable")]
+    """Box indices line by line from the top, left to right in a line. A box starts a new line when its top-left
+    corner is LINE_GAP or more pixels below the previous box's."""
+    lines, previous_y = [], None
+    for i in sorted(range(len(boxes)), key=lambda i: boxes[i, 0, 1]):
+        y = boxes[i, 0, 1]
+        if previous_y is None or y - previous_y >= LINE_GAP:
+            lines.append([])
+        lines[-1].append(i)
+        previous_y = y
+    return [i for line in lines for i in sorted(line, key=lambda i: boxes[i, 0, 0])]
 
 
 def detect(session, image, max_resolution, min_score):
     """Text quadrilaterals (Nx4x2, pixels, clockwise from top-left) in reading order, and their scores."""
-    width, height = image.size
-    if width < MIN_SIDE or height < MIN_SIDE:
-        return np.empty((0, 4, 2), dtype=np.float32), np.empty(0, dtype=np.float32)
-    ratio = min(max_resolution / min(height, width), 1.0)
-    content_h = max(round32(height * ratio), MIN_SIDE)
-    content_w = max(round32(width * ratio), MIN_SIDE)
-    resized = np.asarray(image.resize((content_w, content_h), resample=Image.Resampling.LANCZOS))
-    probs = np.asarray(session.run(blob(resized))[0][0], dtype=np.float32)
-    if probs.ndim == 3:
-        probs = probs[0]
-    boxes, scores = POSTPROCESS(probs, height, width, min_score)
-    if len(boxes) == 0:
-        return boxes, scores
+    if min(image.size) < MIN_SIDE:
+        return no_boxes()
+    resized = image.resize(detection_size(*image.size, max_resolution), resample=Image.Resampling.LANCZOS)
+    probs = np.asarray(session.run(to_input(np.asarray(resized))[None])[0], dtype=np.float32)
+    boxes, scores = text_boxes(probs.reshape(probs.shape[-2:]), image.width, image.height, min_score)
     order = reading_order(boxes)
     return boxes[order], scores[order]
 
 
-def perspective_coeffs(src, dst):
-    """For each box, the 8 coefficients that map src points onto dst (PIL's PERSPECTIVE data), as one batched solve."""
-    x, y = src[:, :, 0], src[:, :, 1]
-    u, v = dst[:, :, 0], dst[:, :, 1]
-    a = np.zeros((len(src), 8, 8), dtype=np.float32)
-    b = np.empty((len(src), 8, 1), dtype=np.float32)
-    a[:, ::2, 0], a[:, ::2, 1], a[:, ::2, 2] = x, y, 1
-    a[:, ::2, 6], a[:, ::2, 7] = -u * x, -u * y
-    b[:, ::2, 0] = u
-    a[:, 1::2, 3], a[:, 1::2, 4], a[:, 1::2, 5] = x, y, 1
-    a[:, 1::2, 6], a[:, 1::2, 7] = -v * x, -v * y
-    b[:, 1::2, 0] = v
-    return np.linalg.solve(a, b)[:, :, 0]
+def line_crop(image, box):
+    """The text line inside a quadrilateral, straightened, and turned upright when it is 1.5x taller than wide."""
+    width = int(max(np.linalg.norm(box[0] - box[1]), np.linalg.norm(box[2] - box[3])))
+    height = int(max(np.linalg.norm(box[0] - box[3]), np.linalg.norm(box[1] - box[2])))
+    corners = np.array([[0, 0], [width, 0], [width, height], [0, height]], dtype=np.float32)
+    to_box = cv2.getPerspectiveTransform(corners, box.astype(np.float32))  # PIL maps output pixels to input pixels
+    coeffs = (to_box.reshape(-1)[:8] / to_box[2, 2]).tolist()
+    crop = np.asarray(image.transform((width, height), Image.Transform.PERSPECTIVE, coeffs, Image.Resampling.BICUBIC))
+    return np.rot90(crop) if height >= 1.5 * width else crop
 
 
-def crop_geometry(boxes):
-    """Upright crop width and height for each box, and the coefficients that map the box onto it."""
-    widths = np.maximum(
-        np.linalg.norm(boxes[:, 1] - boxes[:, 0], axis=1), np.linalg.norm(boxes[:, 2] - boxes[:, 3], axis=1)
-    ).astype(np.int32)
-    heights = np.maximum(
-        np.linalg.norm(boxes[:, 0] - boxes[:, 3], axis=1), np.linalg.norm(boxes[:, 1] - boxes[:, 2], axis=1)
-    ).astype(np.int32)
-    upright = np.zeros((len(boxes), 4, 2), dtype=np.float32)
-    upright[:, 1:3, 0] = widths[:, None]
-    upright[:, 2:4, 1] = heights[:, None]
-    return widths, heights, perspective_coeffs(upright, boxes)
-
-
-def input_width(width):
-    """The recognizer's input width for a line `width` pixels wide at 48 high: some room past the text."""
-    return min(REC_WIDTHS[1], max(REC_WIDTHS[0], math.ceil(width * 1.25)))
-
-
-def line_blob(image, coeffs, width, height, ratio, stand_up):
-    """One text line cut out of the picture, 48 high, BGR in [-1, 1], zero-padded on the right: 1x3x48xW."""
-    crop = image.transform(
-        size=(int(width), int(height)),
-        method=Image.Transform.PERSPECTIVE,
-        data=coeffs.tolist(),
-        resample=Image.Resampling.BICUBIC,
-    )
-    crop = np.asarray(crop.rotate(90, expand=True) if stand_up else crop)
-    padded = input_width(int(REC_HEIGHT * ratio))
-    resized_w = max(1, min(padded, math.ceil(REC_HEIGHT * ratio)))
-    out = np.zeros((1, 3, REC_HEIGHT, padded), dtype=np.float32)
-    view = out[0, :, :, :resized_w]
-    np.multiply(cv2.resize(crop, (resized_w, REC_HEIGHT)).transpose(2, 0, 1)[::-1], SCALE, out=view)
-    view -= 1.0
+def line_input(crop):
+    """A line crop scaled to REC_HEIGHT, as model input 1x3xHxW, with zeros on the right for some room past the text."""
+    aspect = crop.shape[1] / crop.shape[0]
+    room = min(MAX_INPUT_WIDTH, max(MIN_INPUT_WIDTH, math.ceil(int(REC_HEIGHT * aspect) * 1.25)))
+    text_width = max(1, min(room, math.ceil(REC_HEIGHT * aspect)))
+    out = np.zeros((1, 3, REC_HEIGHT, room), dtype=np.float32)
+    out[0, :, :, :text_width] = to_input(cv2.resize(np.ascontiguousarray(crop), (text_width, REC_HEIGHT)))
     return out
 
 
 class CtcDecoder:
-    """Greedy CTC over PP-OCR's classes: blank first, then the model's characters, then a space."""
+    """Greedy CTC over PP-OCR's classes: blank, the model's characters, then a space."""
 
     def __init__(self, characters):
-        self.charset = ["", *characters, " "]
+        self.classes = ["", *characters, " "]
 
     def __call__(self, probs):
-        """Text and mean confidence of each row of a NxTxC probability array."""
-        indices = probs.argmax(axis=2)
-        confidence = np.take_along_axis(probs, indices[:, :, None], axis=2)[:, :, 0].astype(np.float32)
-        keep = np.empty(indices.shape, dtype=bool)
-        keep[:, 0] = True
-        np.not_equal(indices[:, 1:], indices[:, :-1], out=keep[:, 1:])
-        keep &= indices != 0
-        scores = np.where(keep, confidence, 0).sum(1, dtype=np.float32)
-        scores /= np.maximum(keep.sum(1), 1)
-        texts = ["".join(map(self.charset.__getitem__, row[k])) for row, k in zip(indices, keep, strict=True)]
+        """Text and mean confidence of each row of an NxTxC probability array."""
+        texts, scores = [], np.zeros(len(probs), dtype=np.float32)
+        for row, (best, confidence) in enumerate(zip(probs.argmax(axis=2), probs.max(axis=2), strict=True)):
+            new = np.ones(len(best), dtype=bool)
+            new[1:] = best[1:] != best[:-1]
+            read = new & (best != 0)
+            texts.append("".join(self.classes[c] for c in best[read]))
+            if read.any():
+                scores[row] = confidence[read].sum(dtype=np.float32) / np.float32(read.sum())
         return texts, scores
 
 
 def recognize(session, decoder, image, boxes):
-    """Text and confidence for each box, one line per call (as Immich ML runs it on onnxruntime)."""
-    widths, heights, coeffs = crop_geometry(boxes)
-    stand_up = heights * 2 >= widths * 3  # PP-OCR stands a crop up when it is 1.5x taller than it is wide
-    ratios = np.where(stand_up, heights / widths, widths / heights)
+    """Text and confidence for each box, one line per model call."""
     texts, scores = [], np.zeros(len(boxes), dtype=np.float32)
-    for i in range(len(boxes)):
-        line = line_blob(image, coeffs[i], widths[i], heights[i], ratios[i], stand_up[i])
-        text, score = decoder(np.asarray(session.run(line)[0], dtype=np.float32))
-        texts.append(text[0])
-        scores[i] = score[0]
+    for i, box in enumerate(boxes):
+        (text,), (scores[i],) = decoder(np.asarray(session.run(line_input(line_crop(image, box)))[0], np.float32))
+        texts.append(text)
     return texts, scores

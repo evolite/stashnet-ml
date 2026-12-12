@@ -6,13 +6,19 @@ stashnet-ml's own code is [MIT](LICENSE). It downloads model files and contains 
 
 ### RapidOCR (Apache-2.0)
 
-`stashnet_ml/ocr.py`: the text box post-processing (`DBPostProcess`, `order_points_clockwise`, `box_score`) is adapted from [RapidOCR](https://github.com/RapidAI/RapidOCR) `rapidocr/ch_ppocr_det/utils.py` (v3.4), in the form Immich ML vendors it. Changes: it takes one H×W probability map instead of a batch, grows the minimum-area rectangle directly instead of offsetting a polygon with pyclipper, and scores boxes only in the "fast" mode.
+`stashnet_ml/ocr.py` is based on [RapidOCR](https://github.com/RapidAI/RapidOCR) (v3.4):
+
+- the DB post-processing (`rapidocr/ch_ppocr_det/utils.py`, `DBPostProcess`),
+- the line crop (`rapidocr/utils/process_img.py`, `get_rotate_crop_image`),
+- the CTC decoding (`rapidocr/ch_ppocr_rec/utils.py`, `CTCLabelDecode`).
+
+Changes: rewritten as functions; one H×W probability map instead of a batch; boxes are scored only in the "fast" mode; a box is grown by offsetting its minimum-area rectangle instead of offsetting a polygon with pyclipper; the line crop is sampled with Pillow (bicubic) instead of OpenCV; the picture scaling, the line order and the recognizer's input widths are chosen to give Immich ML's results.
 
 Copyright (c) 2021 RapidOCR Authors. Licensed under the Apache License 2.0: [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt).
 
-### Immich ML (AGPL-3.0)
+### Immich ML
 
-`stashnet_ml/ocr.py` follows [Immich ML](https://github.com/immich-app/immich/tree/main/machine-learning)'s `immich_ml/models/ocr` step by step (picture scaling, reading order, line crops, CTC decoding), so its results match Immich ML's. `stashnet_ml/faces.py` and `stashnet_ml/clip.py` follow Immich ML's preprocessing in the same way. Immich is licensed under the [GNU Affero General Public License v3.0](https://github.com/immich-app/immich/blob/main/LICENSE).
+stashnet-ml implements the [Immich ML](https://github.com/immich-app/immich/tree/main/machine-learning) HTTP API and is measured against Immich ML's results ([docs/parity.md](docs/parity.md)); it contains no Immich code. Immich is licensed under the [GNU Affero General Public License v3.0](https://github.com/immich-app/immich/blob/main/LICENSE).
 
 ### insightface (MIT)
 
