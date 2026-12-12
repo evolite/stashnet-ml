@@ -18,7 +18,7 @@ Copyright (c) 2021 RapidOCR Authors. Licensed under the Apache License 2.0: [LIC
 
 ### Immich ML
 
-stashnet-ml implements the [Immich ML](https://github.com/immich-app/immich/tree/main/machine-learning) HTTP API and is measured against Immich ML's results ([docs/parity.md](docs/parity.md)); it contains no Immich code. Immich is licensed under the [GNU Affero General Public License v3.0](https://github.com/immich-app/immich/blob/main/LICENSE).
+stashnet-ml implements the [Immich ML](https://github.com/immich-app/immich/tree/main/machine-learning) HTTP API and is measured against Immich ML's results ([docs/parity.md](docs/parity.md)). The OCR code is written from RapidOCR, not from Immich ML. Immich is licensed under the [GNU Affero General Public License v3.0](https://github.com/immich-app/immich/blob/main/LICENSE).
 
 ### insightface (MIT)
 
