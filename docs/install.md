@@ -1,0 +1,86 @@
+# Install
+
+## Windows
+
+Download `stashnet-ml.exe` from the [latest release](https://github.com/evolite/stashnet-ml/releases/latest) and run it. Nothing else to install. To check the download first, see [SECURITY.md](../SECURITY.md#verify-a-download).
+
+## macOS and Linux
+
+Needs Python 3.11 or newer and [uv](https://docs.astral.sh/uv/) (or pipx). This also works on Windows without the exe.
+
+```
+uv tool install git+https://github.com/evolite/stashnet-ml
+stashnet-ml
+```
+
+**NVIDIA on Linux:** install with `--with onnxruntime-gpu` to use CUDA. If both `onnxruntime` and `onnxruntime-gpu` end up in the tool's environment, uninstall the plain one.
+
+AMD GPUs on Linux aren't supported: use Immich ML's `-rocm` image instead.
+
+## GPU
+
+| System | Runs on |
+|---|---|
+| Windows | DirectML: AMD, Intel and NVIDIA GPUs |
+| macOS | CoreML (Apple silicon) |
+| Linux | CPU; NVIDIA with `onnxruntime-gpu` |
+
+Without a GPU it runs on the CPU. The log says what it uses at start.
+
+## Models
+
+The first start downloads the models (about 1 GB) from Hugging Face into:
+
+- Windows: `%LOCALAPPDATA%\stashnet-ml\models`
+- macOS: `~/Library/Application Support/stashnet-ml/models`
+- Linux: `~/.local/share/stashnet-ml/models`
+
+Each file is checked against a pinned SHA-256.
+
+## Options
+
+```
+stashnet-ml [--host 127.0.0.1] [--port 3003] [--models-dir DIR] [--device auto|gpu|cpu] [--download] [--verify] [--verbose]
+```
+
+- `--host 0.0.0.0` lets clients in Docker or on other machines connect. There is no login, so keep the port off the internet.
+- `--models-dir` can point at an existing Immich ML cache folder; nothing is downloaded again.
+- `--download` only downloads the models, then exits. `--verify` checks the model files against their pinned SHA-256.
+- `--device cpu` (or `STASHNET_ML_DEVICE=cpu`) ignores the GPU. `--device gpu` stops with an error instead of falling back to the CPU.
+
+## Start with the computer
+
+**Windows:** Task Scheduler → Create Basic Task → "When I log on" → Start a program → `stashnet-ml.exe`. Or put a shortcut to it in `shell:startup`.
+
+**macOS:** save as `~/Library/LaunchAgents/stashnet-ml.plist`, then `launchctl load ~/Library/LaunchAgents/stashnet-ml.plist`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>stashnet-ml</string>
+  <key>ProgramArguments</key><array><string>/Users/YOU/.local/bin/stashnet-ml</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+</dict></plist>
+```
+
+**Linux:** save as `~/.config/systemd/user/stashnet-ml.service`, then `systemctl --user enable --now stashnet-ml`:
+
+```ini
+[Unit]
+Description=stashnet-ml
+
+[Service]
+ExecStart=%h/.local/bin/stashnet-ml
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+```
+
+## Connect a client
+
+Point the client at `http://localhost:3003` where it asks for an Immich ML address. From Docker or another machine, use `http://<this machine's address>:3003` and start stashnet-ml with `--host 0.0.0.0`.
+
+**StashNet:** Stash → **Settings → Plugins → StashNet → Immich ML address**. See [Installation without Docker](https://evolite.github.io/stashnet/getting-started/installation-no-docker/).

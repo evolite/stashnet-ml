@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 320" width="960" height="320" role="img" aria-label="Stash plugins send pictures and text to stashnet-ml, which runs pinned, verified models on your GPU or CPU">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#A18169"/>
+    </marker>
+  </defs>
+  <rect width="960" height="320" rx="24" fill="#252525"/>
+  <!-- plugins -->
+  <g fill="#333333">
+    <rect x="70" y="50" width="150" height="64" rx="14"/>
+    <rect x="70" y="128" width="150" height="64" rx="14"/>
+    <rect x="70" y="206" width="150" height="64" rx="14"/>
+  </g>
+  <!-- plugin 1: StashNet glyph -->
+  <g transform="translate(123 60) scale(0.2444)">
+    <g fill="none" stroke="#A18169" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M34 62 V34 H62"/><path d="M118 34 H146 V62"/><path d="M146 118 V146 H118"/><path d="M62 146 H34 V118"/>
+    </g>
+    <circle cx="90" cy="76" r="24" fill="#A18169"/>
+    <path d="M50 140 C50 106 130 106 130 140 Z" fill="#A18169"/>
+  </g>
+  <!-- plugin 2: player -->
+  <rect x="121" y="142" width="48" height="36" rx="6" fill="none" stroke="#D9CBBE" stroke-width="4"/>
+  <path d="M139 151 L154 160 L139 169 Z" fill="#D9CBBE"/>
+  <!-- plugin 3: more -->
+  <g fill="#7A6656"><circle cx="129" cy="238" r="6"/><circle cx="145" cy="238" r="6"/><circle cx="161" cy="238" r="6"/></g>
+  <!-- links to server -->
+  <g fill="none" stroke="#A18169" stroke-width="4" stroke-linecap="round" marker-end="url(#a)">
+    <path d="M230 82 C300 82 300 134 364 136"/>
+    <path d="M230 160 H364"/>
+    <path d="M230 238 C300 238 300 186 364 184"/>
+  </g>
+  <!-- server -->
+  <rect x="376" y="70" width="208" height="180" rx="20" fill="#333333" stroke="#A18169" stroke-width="4"/>
+  <g stroke="#7A6656" stroke-width="3">
+    <path d="M425 115 L480 100 M425 115 L480 160 M425 115 L480 220 M425 160 L480 100 M425 160 L480 160 M425 160 L480 220 M425 205 L480 100 M425 205 L480 160 M425 205 L480 220"/>
+    <path d="M480 100 L535 130 M480 100 L535 190 M480 160 L535 130 M480 160 L535 190 M480 220 L535 130 M480 220 L535 190"/>
+  </g>
+  <g fill="#D9CBBE"><circle cx="425" cy="115" r="10"/><circle cx="425" cy="160" r="10"/><circle cx="425" cy="205" r="10"/></g>
+  <g fill="#A18169"><circle cx="480" cy="100" r="10"/><circle cx="480" cy="160" r="10"/><circle cx="480" cy="220" r="10"/></g>
+  <g fill="#D9CBBE"><circle cx="535" cy="130" r="10"/><circle cx="535" cy="190" r="10"/></g>
+  <!-- pinned models: shield with tick -->
+  <path d="M566 46 L594 56 V78 C594 96 582 106 566 112 C550 106 538 96 538 78 V56 Z" fill="#A18169" stroke="#252525" stroke-width="5"/>
+  <path d="M553 79 L563 89 L580 70" fill="none" stroke="#252525" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- link to GPU -->
+  <path d="M596 160 H692" fill="none" stroke="#A18169" stroke-width="4" stroke-linecap="round" marker-end="url(#a)" marker-start="url(#a)"/>
+  <!-- GPU chip -->
+  <g stroke="#A18169" stroke-width="6" stroke-linecap="round">
+    <path d="M740 88 V104 M770 88 V104 M800 88 V104 M830 88 V104 M740 216 V232 M770 216 V232 M800 216 V232 M830 216 V232 M708 120 H724 M708 145 H724 M708 175 H724 M708 200 H724 M846 120 H862 M846 145 H862 M846 175 H862 M846 200 H862"/>
+  </g>
+  <rect x="724" y="104" width="122" height="112" rx="14" fill="#A18169"/>
+  <rect x="757" y="132" width="56" height="56" rx="8" fill="#252525"/>
+  <rect x="773" y="148" width="24" height="24" rx="4" fill="#A18169"/>
+</svg>

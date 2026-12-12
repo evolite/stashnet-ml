@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" width="180" height="180" role="img" aria-label="stashnet-ml icon">
+  <rect width="180" height="180" rx="34" fill="#252525"/>
+  <g fill="none" stroke="#A18169" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M34 62 V34 H62"/><path d="M118 34 H146 V62"/><path d="M146 118 V146 H118"/><path d="M62 146 H34 V118"/>
+  </g>
+  <g stroke="#A18169" stroke-width="6" stroke-linecap="round">
+    <path d="M76 52 V64 M90 52 V64 M104 52 V64 M76 116 V128 M90 116 V128 M104 116 V128 M52 76 H64 M52 90 H64 M52 104 H64 M116 76 H128 M116 90 H128 M116 104 H128"/>
+  </g>
+  <rect x="64" y="64" width="52" height="52" rx="8" fill="#A18169"/>
+  <rect x="78" y="78" width="24" height="24" rx="4" fill="#252525"/>
+</svg>
