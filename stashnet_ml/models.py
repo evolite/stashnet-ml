@@ -1,5 +1,6 @@
 """Model files: downloaded once from Hugging Face (the same files Immich ML uses), loaded on first use."""
 
+import hashlib
 import logging
 import os
 import sys
@@ -18,21 +19,28 @@ MODELS = {
     FACE_MODEL: {
         "task": "facial-recognition",
         "revision": "d09715916a0778919a770c343533641e250b8699",
-        "files": ["detection/model.onnx", "recognition/model.onnx"],
+        "files": {
+            "detection/model.onnx": "5838f7fe053675b1c7a08b633df49e7af5495cee0493c7dcf6697200b85b5b91",
+            "recognition/model.onnx": "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43",
+        },
     },
     CLIP_MODEL: {
         "task": "clip",
         "revision": "77dda0dfc7afd494b918ec174cddca24854a73d1",
-        "files": [
-            "config.json",
-            "visual/preprocess_cfg.json",
-            "visual/model.onnx",
-            "textual/tokenizer.json",
-            "textual/tokenizer_config.json",
-            "textual/model.onnx",
-        ],
+        "files": {
+            "config.json": "0285a9e0d61be4d829c08c95a4f83dbe387d410eb163af028333baeab23093a1",
+            "visual/preprocess_cfg.json": "0360b111c638e1f8ec609ac94cbf91a4f7814db5ed7ded2a66a5b32f05d97bd2",
+            "visual/model.onnx": "c2a7778f7529bbf8812d74627b7a2b280e95c4537cbe6c039152a6788d0ddc63",
+            "textual/tokenizer.json": "ec6fe74c37f2a65be3857ef5e8fbca7662ebb15fcfa569a845a59958db969f76",
+            "textual/tokenizer_config.json": "0c58fcd8b4706112d9fa3c330ba4c29597d71bfc228612ba36de48e39820acda",
+            "textual/model.onnx": "717583e5ad624da502b0aa7948e2f4961d01586b4c3c5626ced0849c1482266e",
+        },
     },
 }
+
+
+class ChecksumError(RuntimeError):
+    pass
 
 
 def default_models_dir():
@@ -73,22 +81,45 @@ class ModelFiles:
         for model in MODELS:
             self.ensure(model)
 
+    def verify(self):
+        """Files whose SHA-256 isn't the pinned one, as 'model/file' (missing files count too)."""
+        bad = []
+        for model, spec in MODELS.items():
+            for file, expected in spec["files"].items():
+                path = self.folder(model) / file
+                if not path.is_file() or sha256_file(path) != expected:
+                    bad.append(f"{model}/{file}")
+        return bad
+
     def _download(self, model, file):
         url = f"https://huggingface.co/immich-app/{model}/resolve/{MODELS[model]['revision']}/{file}"
         target = self.root / model / file
         target.parent.mkdir(parents=True, exist_ok=True)
         part = target.with_name(target.name + ".part")
         log.info("Downloading %s/%s", model, file)
+        digest = hashlib.sha256()
         with urllib.request.urlopen(url, timeout=60) as resp, open(part, "wb") as out:
             total = int(resp.headers.get("Content-Length") or 0)
             done, shown = 0, 0
             while chunk := resp.read(1 << 20):
                 out.write(chunk)
+                digest.update(chunk)
                 done += len(chunk)
                 if total and done * 10 // total > shown:
                     shown = done * 10 // total
                     log.info("  %s/%s: %d%% of %d MB", model, file, shown * 10, total >> 20)
+        if digest.hexdigest() != MODELS[model]["files"][file]:
+            part.unlink()
+            raise ChecksumError(f"{model}/{file} doesn't match its pinned SHA-256; not using it")
         part.replace(target)
+
+
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        while chunk := f.read(1 << 20):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 class Session:

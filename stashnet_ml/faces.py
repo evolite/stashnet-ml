@@ -92,7 +92,7 @@ def similarity(src, dst):
 
 def align(rgb, landmarks):
     crops = np.empty((len(landmarks), ALIGNED_SIZE, ALIGNED_SIZE, 3), dtype=np.uint8)
-    for crop, kps in zip(crops, landmarks):
+    for crop, kps in zip(crops, landmarks, strict=True):
         cv2.warpAffine(rgb, similarity(kps, ARCFACE_TEMPLATE), (ALIGNED_SIZE, ALIGNED_SIZE), dst=crop)
     return crops
 

@@ -1,0 +1,13 @@
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: opencv-python-headless
+        versions: [">=5"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

@@ -14,6 +14,7 @@ from .models import CLIP_MODEL, FACE_MODEL
 log = logging.getLogger("stashnet_ml")
 
 DEFAULT_MIN_SCORE = 0.7
+MAX_BODY = 64 << 20
 
 
 class HTTPError(Exception):
@@ -131,7 +132,14 @@ class Handler(BaseHTTPRequestHandler):
             self.send(404, {"detail": "Not Found"})
 
     def do_POST(self):
-        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if not 0 <= length <= MAX_BODY:
+            self.close_connection = True
+            self.send(413 if length > MAX_BODY else 400, {"detail": f"body must be 0 to {MAX_BODY >> 20} MB"})
+            return
         body = self.rfile.read(length)
         if self.path != "/predict":
             self.send(404, {"detail": "Not Found"})

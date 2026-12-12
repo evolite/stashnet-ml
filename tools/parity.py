@@ -33,16 +33,20 @@ TEXTS = [
 
 def predict(url, entries, image=None, text=None):
     boundary = uuid.uuid4().hex
-    part = f'--{boundary}\r\nContent-Disposition: form-data; name='
+    part = f"--{boundary}\r\nContent-Disposition: form-data; name="
     body = f'{part}"entries"\r\n\r\n{json.dumps(entries)}\r\n'.encode()
     if image is not None:
-        body += (f'{part}"image"; filename="frame.jpg"\r\nContent-Type: application/octet-stream\r\n\r\n'.encode()
-                 + image + b"\r\n")
+        body += (
+            f'{part}"image"; filename="frame.jpg"\r\nContent-Type: application/octet-stream\r\n\r\n'.encode()
+            + image
+            + b"\r\n"
+        )
     if text is not None:
         body += f'{part}"text"\r\n\r\n'.encode() + text.encode() + b"\r\n"
     body += f"--{boundary}--\r\n".encode()
-    req = urllib.request.Request(f"{url}/predict", data=body,
-                                 headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+    req = urllib.request.Request(
+        f"{url}/predict", data=body, headers={"Content-Type": f"multipart/form-data; boundary={boundary}"}
+    )
     with urllib.request.urlopen(req, timeout=300) as resp:
         return json.load(resp)
 
@@ -61,8 +65,10 @@ def iou(a, b):
 
 
 def faces_of(response):
-    return [([f["boundingBox"][k] for k in ("x1", "y1", "x2", "y2")], vector(f["embedding"]), f["score"])
-            for f in response.get("facial-recognition") or []]
+    return [
+        ([f["boundingBox"][k] for k in ("x1", "y1", "x2", "y2")], vector(f["embedding"]), f["score"])
+        for f in response.get("facial-recognition") or []
+    ]
 
 
 def pictures(paths):
@@ -77,8 +83,10 @@ def stats(name, values, worst_first="low"):
         print(f"{name:24} no values")
         return
     a = np.array(values)
-    print(f"{name:24} n={len(a):5}  min={a.min():.6f}  p1={np.percentile(a, 1):.6f}  "
-          f"median={np.median(a):.6f}  max={a.max():.6f}")
+    print(
+        f"{name:24} n={len(a):5}  min={a.min():.6f}  p1={np.percentile(a, 1):.6f}  "
+        f"median={np.median(a):.6f}  max={a.max():.6f}"
+    )
 
 
 def main():
@@ -94,9 +102,12 @@ def main():
     files = pictures(args.pictures)
     if args.sample and len(files) > args.sample:
         files = random.Random(args.seed).sample(files, args.sample)
-    face_entries = {"facial-recognition": {
-        "detection": {"modelName": FACE_MODEL, "options": {"minScore": args.min_score}},
-        "recognition": {"modelName": FACE_MODEL}}}
+    face_entries = {
+        "facial-recognition": {
+            "detection": {"modelName": FACE_MODEL, "options": {"minScore": args.min_score}},
+            "recognition": {"modelName": FACE_MODEL},
+        }
+    }
     clip_entries = {"clip": {"visual": {"modelName": CLIP_MODEL}}}
 
     box_iou, face_cos, score_diff, clip_cos, text_cos = [], [], [], [], []
@@ -107,8 +118,10 @@ def main():
         try:
             for url in (args.a, args.b):
                 start = time.perf_counter()
-                answers[url] = (faces_of(predict(url, face_entries, image=data)),
-                                vector(predict(url, clip_entries, image=data)["clip"]))
+                answers[url] = (
+                    faces_of(predict(url, face_entries, image=data)),
+                    vector(predict(url, clip_entries, image=data)["clip"]),
+                )
                 seconds[url] += time.perf_counter() - start
         except urllib.error.HTTPError as e:
             skipped += 1
@@ -117,8 +130,15 @@ def main():
         (faces_a, clip_a), (faces_b, clip_b) = answers[args.a], answers[args.b]
         clip_cos.append(float(clip_a @ clip_b))
         if len(faces_a) != len(faces_b):
-            count_mismatch.append((path.name, len(faces_a), len(faces_b),
-                                   [round(s, 3) for *_, s in faces_a], [round(s, 3) for *_, s in faces_b]))
+            count_mismatch.append(
+                (
+                    path.name,
+                    len(faces_a),
+                    len(faces_b),
+                    [round(s, 3) for *_, s in faces_a],
+                    [round(s, 3) for *_, s in faces_b],
+                )
+            )
         for box, emb, score in faces_a:
             if not faces_b:
                 break
@@ -131,8 +151,12 @@ def main():
 
     for text in TEXTS:
         entries = {"clip": {"textual": {"modelName": CLIP_MODEL}}}
-        text_cos.append(float(vector(predict(args.a, entries, text=text)["clip"])
-                              @ vector(predict(args.b, entries, text=text)["clip"])))
+        text_cos.append(
+            float(
+                vector(predict(args.a, entries, text=text)["clip"])
+                @ vector(predict(args.b, entries, text=text)["clip"])
+            )
+        )
 
     print(f"A = {args.a}\nB = {args.b}\npictures: {len(files) - skipped} compared, {skipped} skipped")
     for url, s in seconds.items():

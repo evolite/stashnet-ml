@@ -23,7 +23,7 @@ class Engine:
         if not len(boxes):
             return []
         embeddings = faces.embed(self.sessions.get(FACE_MODEL, "recognition"), rgb, landmarks)
-        return list(zip(boxes, scores, embeddings))
+        return list(zip(boxes, scores, embeddings, strict=True))
 
     def image_vector(self, image):
         with self._lock:

@@ -9,6 +9,18 @@ StashNet needs a server that finds faces and turns pictures and text into vector
 
 Because the models and the steps around them are the same, its vectors match Immich ML's: your face gallery, external face databases and search index stay valid, and you can switch between the two at any time.
 
+[![tests](https://github.com/evolite/stashnet-ml/actions/workflows/tests.yml/badge.svg)](https://github.com/evolite/stashnet-ml/actions/workflows/tests.yml)
+[![security](https://github.com/evolite/stashnet-ml/actions/workflows/security.yml/badge.svg)](https://github.com/evolite/stashnet-ml/actions/workflows/security.yml)
+
+## Can I trust it?
+
+- **Small and readable:** about 650 lines of Python, no web framework. Dependencies: onnxruntime, numpy, OpenCV, Pillow, tokenizers.
+- **Local only:** listens on `127.0.0.1` by default; no telemetry. Its only outbound connection downloads the model files from Hugging Face, each checked against a pinned SHA-256 (`stashnet-ml --verify` re-checks them).
+- **Scanned on every change and weekly:** Trivy (dependencies, secrets, config) and CodeQL; fixable HIGH/CRITICAL findings block the build and the release.
+- **Verifiable downloads:** each release has build provenance (`gh attestation verify stashnet-ml.exe --repo evolite/stashnet-ml`), checksums and an SBOM.
+
+Details in [SECURITY.md](SECURITY.md).
+
 ## GPU
 
 | System | Runs on |
@@ -23,7 +35,7 @@ AMD GPUs on Linux: use Immich ML's `-rocm` image instead.
 
 **Windows:** download `stashnet-ml.exe` from the [latest release](https://github.com/evolite/stashnet-ml/releases/latest) and run it. Nothing else to install.
 
-**macOS and Linux** (or Windows without the exe): needs Python 3.10 or newer and [uv](https://docs.astral.sh/uv/) (or pipx).
+**macOS and Linux** (or Windows without the exe): needs Python 3.11 or newer and [uv](https://docs.astral.sh/uv/) (or pipx).
 
 ```
 uv tool install git+https://github.com/evolite/stashnet-ml
@@ -78,11 +90,11 @@ In Stash, Settings → Plugins → StashNet, set **ML server URL** to:
 ## Options
 
 ```
-stashnet-ml [--host 127.0.0.1] [--port 3003] [--models-dir DIR] [--device auto|gpu|cpu] [--download] [--verbose]
+stashnet-ml [--host 127.0.0.1] [--port 3003] [--models-dir DIR] [--device auto|gpu|cpu] [--download] [--verify] [--verbose]
 ```
 
 - `--models-dir` can point at an existing Immich ML cache folder; nothing is downloaded again.
-- `--download` only downloads the models, then exits.
+- `--download` only downloads the models, then exits. `--verify` checks the model files against their pinned SHA-256.
 - `--device cpu` (or `STASHNET_ML_DEVICE=cpu`) ignores the GPU.
 
 ## API

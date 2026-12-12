@@ -6,18 +6,44 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  TRIVY_IMAGE: docker.io/aquasec/trivy:0.77.0@sha256:2549d88efbca87517ad102cbd43e741624b5ecd04cb86fa17798774f5a80844c
 
 jobs:
-  windows-exe:
-    runs-on: windows-latest
+  scan:
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-      - run: uv sync
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: No fixable HIGH or CRITICAL findings
+        run: >
+          docker run --rm -v "$PWD":/src -w /src $TRIVY_IMAGE
+          fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 .
+      - name: SBOM (CycloneDX) of the locked dependencies
+        run: >
+          docker run --rm -v "$PWD":/src -w /src $TRIVY_IMAGE
+          fs --format cyclonedx --output stashnet-ml.cdx.json .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: stashnet-ml.cdx.json
+
+  windows-exe:
+    needs: scan
+    runs-on: windows-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --locked
+      - run: uv run pytest -q
       - name: Build stashnet-ml.exe
         run: >
-          uv run --with pyinstaller pyinstaller --onefile --name stashnet-ml
+          uv run --with pyinstaller==6.22.3 pyinstaller --onefile --name stashnet-ml
           --collect-binaries onnxruntime --collect-data tokenizers packaging/entry.py
       - name: Smoke test the exe
         shell: pwsh
@@ -25,12 +51,37 @@ jobs:
           dist\stashnet-ml.exe --version
           $server = Start-Process dist\stashnet-ml.exe -ArgumentList "--port","3003" -PassThru -RedirectStandardError server.log
           try { uv run python tools/smoke.py http://127.0.0.1:3003 } finally { Stop-Process $server.Id; Get-Content server.log }
-      - uses: actions/upload-artifact@v4
+          dist\stashnet-ml.exe --verify
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
+          path: dist
+      - name: Checksums
+        shell: pwsh
+        run: |
+          Set-Location dist
+          Get-ChildItem stashnet-ml.exe, stashnet-ml.cdx.json | ForEach-Object {
+            "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          } | Out-File -Encoding ascii SHA256SUMS.txt
+          Get-Content SHA256SUMS.txt
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/stashnet-ml.exe
+            dist/stashnet-ml.cdx.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: stashnet-ml-windows
-          path: dist/stashnet-ml.exe
+          path: |
+            dist/stashnet-ml.exe
+            dist/stashnet-ml.cdx.json
+            dist/SHA256SUMS.txt
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create ${{ github.ref_name }} dist/stashnet-ml.exe --generate-notes --title ${{ github.ref_name }}
+        shell: pwsh
+        run: |
+          gh release view $env:GITHUB_REF_NAME 2>$null
+          if ($LASTEXITCODE -ne 0) { gh release create $env:GITHUB_REF_NAME --generate-notes --title $env:GITHUB_REF_NAME }
+          gh release upload $env:GITHUB_REF_NAME dist/stashnet-ml.exe dist/stashnet-ml.cdx.json dist/SHA256SUMS.txt --clobber
