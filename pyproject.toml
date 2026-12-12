@@ -20,6 +20,7 @@ stashnet-ml = "stashnet_ml.__main__:main"
 [dependency-groups]
 dev = [
     "pytest>=8",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.7",
 ]
 

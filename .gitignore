@@ -6,3 +6,5 @@ dist/
 build/
 *.spec
 parity-images/
+coverage.xml
+.coverage
