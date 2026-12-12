@@ -1,13 +1,19 @@
 # stashnet-ml
 
-The ML server for [StashNet](https://github.com/evolite/stashnet), without Docker.
+A native machine-learning server that speaks the **[Immich ML](https://github.com/immich-app/immich/tree/main/machine-learning) API** and gives **the same results**, without Docker. One `.exe` on Windows, one `uv tool install` on macOS and Linux, and it uses the GPU where Immich ML in Docker can't: AMD and Intel on Windows through DirectML, Apple silicon through CoreML.
 
-StashNet needs a server that finds faces and turns pictures and text into vectors. Until now that was [Immich ML](https://immich.app/docs/install/environment-variables#machine-learning), which runs only in Docker. stashnet-ml runs the **same models** and answers the **same API**, straight on Windows, macOS or Linux:
+- **Same API:** `GET /ping` and `POST /predict` with the same multipart request and the same JSON answer, so a client only needs a different URL.
+- **Same models:** the ONNX files Immich publishes on Hugging Face, at pinned revisions.
+- **Same preprocessing:** detection, face alignment, picture resizing and text tokenising follow Immich ML step by step, so the vectors match. Embeddings stored from Immich ML stay valid, and you can switch back and forth.
 
-- `buffalo_l` for faces (detection + recognition)
-- `ViT-B-16-SigLIP-384__webli` for visual search (pictures and text)
+It covers two models, the ones [StashNet](https://github.com/evolite/stashnet) uses (its main client):
 
-Because the models and the steps around them are the same, its vectors match Immich ML's: your face gallery, external face databases and search index stay valid, and you can switch between the two at any time.
+| Task | Model | Immich ML entry |
+|---|---|---|
+| Face detection + recognition | `buffalo_l` (SCRFD + ArcFace, 512-d) | `facial-recognition` |
+| Picture and text search | `ViT-B-16-SigLIP-384__webli` (SigLIP, 768-d) | `clip` (`visual`, `textual`) |
+
+Other Immich ML models and tasks (other CLIP models, OCR, ...) aren't included and answer 422. stashnet-ml isn't affiliated with the Immich project.
 
 [![tests](https://github.com/evolite/stashnet-ml/actions/workflows/tests.yml/badge.svg)](https://github.com/evolite/stashnet-ml/actions/workflows/tests.yml)
 [![security](https://github.com/evolite/stashnet-ml/actions/workflows/security.yml/badge.svg)](https://github.com/evolite/stashnet-ml/actions/workflows/security.yml)
@@ -50,12 +56,11 @@ The first start downloads the models (about 1 GB) from Hugging Face into:
 
 NVIDIA on Linux: `uv tool install git+https://github.com/evolite/stashnet-ml --with onnxruntime-gpu`, after which `onnxruntime-gpu` provides CUDA (uninstall the plain `onnxruntime` from the tool's environment if both end up installed).
 
-## Connect StashNet
+## Connect a client
 
-In Stash, Settings → Plugins → StashNet, set **ML server URL** to:
+Point the client at `http://localhost:3003` instead of its Immich ML address. Clients in Docker or on another machine: start stashnet-ml with `--host 0.0.0.0` and use `http://<this machine's address>:3003`. Like Immich ML it has no login, so keep the port off the internet.
 
-- Stash on the same machine: `http://localhost:3003`
-- Stash in Docker on the same machine, or on another machine: start stashnet-ml with `--host 0.0.0.0` and use `http://<this machine's address>:3003`
+**StashNet:** in Stash, **Settings → Plugins → StashNet → Immich ML address**. See [Installation without Docker](https://evolite.github.io/stashnet/getting-started/installation-no-docker/).
 
 ## Start with the computer
 
@@ -99,9 +104,16 @@ stashnet-ml [--host 127.0.0.1] [--port 3003] [--models-dir DIR] [--device auto|g
 
 ## API
 
-The subset of the Immich ML API that StashNet uses: `GET /ping`, and `POST /predict` with `facial-recognition` (detection + recognition, `buffalo_l`) and `clip` (visual or textual, `ViT-B-16-SigLIP-384__webli`). Any other model or task answers 422.
+As in Immich ML:
 
-## Same vectors as Immich ML
+- `GET /ping` → `pong`
+- `POST /predict`, `multipart/form-data` with `entries` (JSON) and either `image` (file) or `text`:
+  - `{"facial-recognition": {"detection": {"modelName": "buffalo_l", "options": {"minScore": 0.7}}, "recognition": {"modelName": "buffalo_l"}}}` → `{"facial-recognition": [{"boundingBox": {"x1", "y1", "x2", "y2"}, "embedding": "[...]", "score"}], "imageHeight", "imageWidth"}`
+  - `{"clip": {"visual": {"modelName": "ViT-B-16-SigLIP-384__webli"}}}` with an image, or `"textual"` with a text → `{"clip": "[...]"}`
+
+Errors as in Immich ML: 400 for a missing or unreadable input, 422 for a model or task it doesn't run, 500 if inference fails.
+
+## Same results as Immich ML
 
 `tools/parity.py` sends the same pictures and texts to two servers and compares the answers:
 
