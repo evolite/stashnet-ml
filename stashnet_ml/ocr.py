@@ -1,7 +1,8 @@
 """PP-OCRv5 mobile text detection (DB) and recognition (SVTR + CTC), as Immich ML runs them with onnxruntime.
 
 The steps follow Immich ML's immich_ml/models/ocr in the same order and precision, so boxes and texts match it on
-the CPU. The DB post-processing is RapidOCR's (Apache-2.0, rapidocr/ch_ppocr_det/utils.py @ v3.4).
+the CPU. The DB post-processing is adapted from RapidOCR (Apache-2.0, rapidocr/ch_ppocr_det/utils.py @ v3.4);
+see THIRD_PARTY_NOTICES.md for the changes.
 """
 
 import math
