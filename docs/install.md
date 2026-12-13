@@ -1,5 +1,7 @@
 # Install
 
+Using it with StashNet? Follow [StashNet's installation without Docker](https://evolite.github.io/stashnet/getting-started/installation-no-docker/): it also connects StashNet to it and covers troubleshooting.
+
 ## Windows
 
 Download `stashnet-ml.exe` from the [latest release](https://github.com/evolite/stashnet-ml/releases/latest) and run it. Nothing else to install. To check the download first, see [SECURITY.md](../SECURITY.md#verify-a-download).
