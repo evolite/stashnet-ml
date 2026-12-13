@@ -3,6 +3,7 @@
 import contextlib
 import gc
 import hashlib
+import locale
 import logging
 import os
 import sys
@@ -176,7 +177,16 @@ class Session:
         if not isinstance(inputs, dict):
             inputs = {self.input_name: inputs}
         with self._lock:
-            return self._session.run(None, inputs)
+            try:
+                return self._session.run(None, inputs)
+            except UnicodeDecodeError as e:
+                raise RuntimeError(f"onnxruntime failed: {system_message(e.object)}") from None
+
+
+def system_message(raw):
+    """An onnxruntime error message that Windows wrote in its own code page (e.g. German "ungültig" in cp1252), which
+    onnxruntime then fails to read as UTF-8."""
+    return raw.decode(locale.getencoding(), errors="replace").strip()
 
 
 class Sessions:
