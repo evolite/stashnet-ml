@@ -161,8 +161,13 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
+# DirectML: one call at a time across all sessions. Integrated GPUs' drivers crash (access violation) when two
+# sessions run at once (stashnet#31).
+DML_LOCK = threading.Lock()
+
+
 class Session:
-    """One onnxruntime session. Calls run in parallel, except on DirectML, whose sessions take one call at a time."""
+    """One onnxruntime session. Calls run in parallel, except on DirectML, where all sessions share one lock."""
 
     def __init__(self, path, providers):
         import onnxruntime as ort
@@ -170,7 +175,7 @@ class Session:
         self._session = ort.InferenceSession(str(path), sess_options=session_options(providers), providers=providers)
         self.input_name = self._session.get_inputs()[0].name
         self.metadata = self._session.get_modelmeta().custom_metadata_map
-        self._lock = threading.Lock() if "DmlExecutionProvider" in providers else contextlib.nullcontext()
+        self._lock = DML_LOCK if "DmlExecutionProvider" in providers else contextlib.nullcontext()
         log.info("Loaded %s on %s", path.relative_to(path.parents[2]), self._session.get_providers()[0])
 
     def run(self, inputs):
