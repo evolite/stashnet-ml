@@ -27,6 +27,8 @@ AMD GPUs on Linux aren't supported: use Immich ML's `-rocm` image instead.
 
 Without a GPU it runs on the CPU. The log says what it uses at start.
 
+Integrated GPUs (such as Intel UHD Graphics) work with DirectML from 0.3.3 on. Before that, two models running at once could crash the process; now models on DirectML take turns, one call at a time. If stashnet-ml still exits without a message, start it with `--device cpu` and [open an issue](https://github.com/evolite/stashnet/issues) with your GPU and the "Application Error" entry from Windows Event Viewer.
+
 ## Models
 
 The first start downloads the models (about 1 GB) from Hugging Face, and the OCR model (21 MB) from ModelScope (or, if that fails, from this project's releases), into:
