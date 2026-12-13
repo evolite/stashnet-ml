@@ -48,6 +48,20 @@ def run(url, task, payloads, clients):
     return statistics.median(times), times[int(len(times) * 0.9) - 1], len(times) / wall
 
 
+def is_picture(data):
+    return data[:3] == b"\xff\xd8\xff" or data[:4] == b"\x89PNG" or data[8:12] == b"WEBP"
+
+
+def bench_server(url, tasks, images, texts, client_counts):
+    for task in tasks:
+        call(url, task, texts[0] if task == "text" else images[0])
+    for task in tasks:
+        payloads = texts if task == "text" else images
+        for clients in client_counts:
+            median, p90, rate = run(url, task, payloads, clients)
+            print(f"{url:28} {task:8} {clients:>7} {median * 1000:>10.0f} {p90 * 1000:>8.0f} {rate:>8.1f}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("urls", nargs="+")
@@ -60,22 +74,12 @@ def main():
 
     files = pictures(args.pictures)
     files = random.Random(args.seed).sample(files, min(args.sample, len(files)))
-    images = []
-    for f in files:
-        data = f.read_bytes()
-        if data[:3] == b"\xff\xd8\xff" or data[:4] == b"\x89PNG" or data[8:12] == b"WEBP":
-            images.append(data)
+    images = [data for data in (f.read_bytes() for f in files) if is_picture(data)]
     texts = (TEXTS * (len(images) // len(TEXTS) + 1))[: len(images)]
     print(f"{len(images)} pictures, {len(texts)} texts\n")
     print(f"{'server':28} {'task':8} {'clients':>7} {'median ms':>10} {'p90 ms':>8} {'calls/s':>8}")
     for url in args.urls:
-        for task in args.tasks:
-            call(url, task, texts[0] if task == "text" else images[0])
-        for task in args.tasks:
-            payloads = texts if task == "text" else images
-            for clients in args.clients:
-                median, p90, rate = run(url, task, payloads, clients)
-                print(f"{url:28} {task:8} {clients:>7} {median * 1000:>10.0f} {p90 * 1000:>8.0f} {rate:>8.1f}")
+        bench_server(url, args.tasks, images, texts, args.clients)
 
 
 if __name__ == "__main__":

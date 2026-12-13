@@ -21,14 +21,16 @@ CLIP_MODEL = "ViT-B-16-SigLIP-384__webli"
 OCR_MODEL = "PP-OCRv5_mobile"
 RAPIDOCR = "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5"
 OCR_COPY = "https://github.com/evolite/stashnet-ml/releases/download/models-PP-OCRv5_mobile"
+DETECTION = "detection/model.onnx"
+RECOGNITION = "recognition/model.onnx"
 
 MODELS = {
     FACE_MODEL: {
         "task": "facial-recognition",
         "revision": "d09715916a0778919a770c343533641e250b8699",
         "files": {
-            "detection/model.onnx": "5838f7fe053675b1c7a08b633df49e7af5495cee0493c7dcf6697200b85b5b91",
-            "recognition/model.onnx": "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43",
+            DETECTION: "5838f7fe053675b1c7a08b633df49e7af5495cee0493c7dcf6697200b85b5b91",
+            RECOGNITION: "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43",
         },
     },
     CLIP_MODEL: {
@@ -47,15 +49,15 @@ MODELS = {
     OCR_MODEL: {
         "task": "ocr",
         "files": {
-            "detection/model.onnx": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae",
-            "recognition/model.onnx": "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5",
+            DETECTION: "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae",
+            RECOGNITION: "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5",
         },
         "urls": {
-            "detection/model.onnx": [
+            DETECTION: [
                 f"{RAPIDOCR}/det/ch_PP-OCRv5_det_mobile.onnx",
                 f"{OCR_COPY}/ch_PP-OCRv5_det_mobile.onnx",
             ],
-            "recognition/model.onnx": [
+            RECOGNITION: [
                 f"{RAPIDOCR}/rec/ch_PP-OCRv5_rec_mobile.onnx",
                 f"{OCR_COPY}/ch_PP-OCRv5_rec_mobile.onnx",
             ],
