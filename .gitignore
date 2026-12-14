@@ -8,3 +8,6 @@ build/
 parity-images/
 coverage.xml
 .coverage
+
+# The tests are private: evolite/stashnet-tests (locally a symlink to ~/Projects/stashnet-tests/stashnet-ml)
+tests
