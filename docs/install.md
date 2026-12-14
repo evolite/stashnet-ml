@@ -1,10 +1,10 @@
 # Install
 
-Using it with StashNet? Follow [StashNet's installation without Docker](https://evolite.github.io/stashnet/getting-started/installation-no-docker/): it also connects StashNet to it and covers troubleshooting.
+With StashNet: [StashNet's installation without Docker](https://evolite.github.io/stashnet/getting-started/installation-no-docker/) also connects StashNet to it.
 
 ## Windows
 
-Download `stashnet-ml.exe` from the [latest release](https://github.com/evolite/stashnet-ml/releases/latest) and run it. Nothing else to install. To check the download first, see [SECURITY.md](../SECURITY.md#verify-a-download).
+Download `stashnet-ml.exe` from the [latest release](https://github.com/evolite/stashnet-ml/releases/latest) and run it. Nothing else to install. To check the download first, see [SECURITY.md](https://github.com/evolite/stashnet-ml/blob/master/SECURITY.md#verify-a-download).
 
 ## macOS and Linux
 
@@ -27,9 +27,19 @@ AMD GPUs on Linux aren't supported: use Immich ML's `-rocm` image instead.
 | macOS | CoreML (Apple silicon) |
 | Linux | CPU; NVIDIA with `onnxruntime-gpu` |
 
-Without a GPU it runs on the CPU. The log says what it uses at start.
+Without a GPU it runs on the CPU. The log says where each model runs (`Loaded ... on DmlExecutionProvider`). If the GPU can't start, for example with an old graphics driver, it runs on the CPU and logs a warning: `DmlExecutionProvider couldn't start, so the models run on the CPU`.
 
-Integrated GPUs (such as Intel UHD Graphics) work with DirectML from 0.3.3 on. Before that, two models running at once could crash the process; now models on DirectML take turns, one call at a time. If stashnet-ml still exits without a message, start it with `--device cpu` and [open an issue](https://github.com/evolite/stashnet/issues) with your GPU and the "Application Error" entry from Windows Event Viewer.
+On DirectML, models take turns, one call at a time: integrated GPUs crashed with two at once (before 0.3.3).
+
+### Tested on
+
+| GPU | System | Result |
+|---|---|---|
+| Integrated GPU | Windows, DirectML | Works from 0.3.3 on ([stashnet#31](https://github.com/evolite/stashnet/issues/31)) |
+| AMD Radeon | Windows, DirectML | Not tested yet |
+| None (GitHub's Windows runners) | Windows | Every release: the `.exe` starts, falls back to the CPU with the warning, and answers faces, search and text |
+
+**Have an AMD card on Windows?** Start `stashnet-ml.exe`, run a search in StashNet, and [open an issue](https://github.com/evolite/stashnet/issues) with your card, its driver version, the stashnet-ml version and the `Loaded ... on ...` lines from the log. It helps whether it works or not.
 
 ## Models
 
@@ -50,7 +60,7 @@ stashnet-ml [--host 127.0.0.1] [--port 3003] [--models-dir DIR] [--device auto|g
 - `--host 0.0.0.0` lets clients in Docker or on other machines connect. There is no login, so keep the port off the internet.
 - `--models-dir` can point at an existing Immich ML cache folder; nothing is downloaded again.
 - `--download` only downloads the models, then exits. `--verify` checks the model files against their pinned SHA-256.
-- `--device cpu` (or `STASHNET_ML_DEVICE=cpu`) ignores the GPU. `--device gpu` stops with an error instead of falling back to the CPU.
+- `--device cpu` (or `STASHNET_ML_DEVICE=cpu`) ignores the GPU. `--device gpu` stops with an error if this build has no GPU provider; a GPU that fails to start still falls back to the CPU, with the warning above.
 - `--model-ttl` (or `STASHNET_ML_MODEL_TTL`; Immich ML's `MACHINE_LEARNING_MODEL_TTL` works too) unloads a model after that many seconds without a call, to give its memory back. The default is 300, as in Immich ML. The next call loads it again, which takes a few seconds. `0` keeps the models loaded.
 
 ## Start with the computer
@@ -88,4 +98,14 @@ WantedBy=default.target
 
 Point the client at `http://localhost:3003` where it asks for an Immich ML address. From Docker or another machine, use `http://<this machine's address>:3003` and start stashnet-ml with `--host 0.0.0.0`.
 
-**StashNet:** Stash → **Settings → Plugins → StashNet → Immich ML address**. See [Installation without Docker](https://evolite.github.io/stashnet/getting-started/installation-no-docker/).
+**StashNet:** Stash → **Settings → Tools → StashNet → General → ML server address**.
+
+## Troubleshooting
+
+**Port 3003 is in use** (for example by Immich ML): `stashnet-ml --port 3103`, and use `http://localhost:3103`.
+
+**It runs on the CPU although there's a GPU.** The log shows `... couldn't start, so the models run on the CPU`. On Windows, update the graphics driver.
+
+**It exits without a message on Windows** (seen with integrated GPUs under many requests). Update to 0.3.3 or later. If it still exits, start it with `--device cpu` and [open an issue](https://github.com/evolite/stashnet/issues) with the GPU and the "Application Error" entry from Windows Event Viewer.
+
+**Immich ML's models are already on disk:** `--models-dir <Immich ML cache folder>` uses them.

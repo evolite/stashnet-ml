@@ -216,6 +216,9 @@ def sha256_file(path):
 # sessions run at once (stashnet#31).
 DML_LOCK = threading.Lock()
 
+# GPU providers that failed to start, so their warning shows once and not for every model
+_FELL_BACK = set()
+
 
 class Session:
     """One onnxruntime session. Calls run in parallel, except on DirectML, where all sessions share one lock."""
@@ -227,7 +230,17 @@ class Session:
         self.input_name = self._session.get_inputs()[0].name
         self.metadata = self._session.get_modelmeta().custom_metadata_map
         self._lock = DML_LOCK if "DmlExecutionProvider" in providers else contextlib.nullcontext()
-        log.info("Loaded %s on %s", path.relative_to(path.parents[2]), self._session.get_providers()[0])
+        loaded = self._session.get_providers()[0]
+        log.info("Loaded %s on %s", path.relative_to(path.parents[2]), loaded)
+        if loaded != providers[0] and providers[0] not in _FELL_BACK:
+            # onnxruntime falls back to the CPU without raising when a GPU provider can't start (no usable GPU, old
+            # driver); the user would only notice that it's slow
+            _FELL_BACK.add(providers[0])
+            log.warning(
+                "%s couldn't start, so the models run on the CPU, which is much slower. Updating the graphics driver "
+                "may help. --device cpu runs on the CPU without this warning.",
+                providers[0],
+            )
 
     def run(self, inputs):
         if not isinstance(inputs, dict):

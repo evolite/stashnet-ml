@@ -1,0 +1,54 @@
+site_name: stashnet-ml
+site_description: An ML server with the Immich ML API, for Stash plugins, without Docker
+site_url: https://evolite.github.io/stashnet-ml/
+repo_url: https://github.com/evolite/stashnet-ml
+repo_name: evolite/stashnet-ml
+edit_uri: edit/master/docs/
+
+theme:
+  name: material
+  variant: classic
+  logo: images/icon.svg
+  favicon: images/icon.svg
+  font: false  # Sora and Martian Mono are self-hosted (slashdir design system, as StashNet's docs)
+  palette:
+    - scheme: slate
+      primary: custom
+      accent: custom
+  features:
+    - navigation.instant
+    - navigation.top
+    - navigation.footer
+    - search.highlight
+    - content.code.copy
+    - content.action.edit
+    - toc.follow
+
+nav:
+  - Overview: index.md
+  - Install: install.md
+  - API: api.md
+  - Same results as Immich ML: parity.md
+  - Security: https://github.com/evolite/stashnet-ml/blob/master/SECURITY.md
+  - StashNet: https://evolite.github.io/stashnet/
+
+extra_css:
+  - assets/slashdir/slashdir.css
+  - stylesheets/slashdir-docs.css
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.superfences
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/evolite/stashnet-ml
+
+copyright: stashnet-ml is MIT licensed. Models are licensed separately - buffalo_l for non-commercial use only; SigLIP and PP-OCRv5 Apache-2.0.

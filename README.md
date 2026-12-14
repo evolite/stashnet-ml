@@ -39,11 +39,13 @@ Then point your plugin at `http://localhost:3003`. The first start downloads the
 
 ## Documentation
 
-- [StashNet: installation without Docker](https://evolite.github.io/stashnet/getting-started/installation-no-docker/): setting it up with StashNet, step by step, and troubleshooting
-- [Install](docs/install.md): all platforms, NVIDIA on Linux, options, start with the computer
-- [API](docs/api.md): endpoints, requests, answers, errors
-- [Same results as Immich ML](docs/parity.md): the numbers and how to check them
+**<https://evolite.github.io/stashnet-ml/>**
+
+- [Install](https://evolite.github.io/stashnet-ml/install/): all platforms, options, start with the computer, troubleshooting
+- [API](https://evolite.github.io/stashnet-ml/api/): endpoints, requests, answers, errors
+- [Same results as Immich ML](https://evolite.github.io/stashnet-ml/parity/): the numbers and how to check them
 - [Security](SECURITY.md): what it does on your computer, verifying a download
+- [StashNet: installation without Docker](https://evolite.github.io/stashnet/getting-started/installation-no-docker/): setting it up with StashNet
 
 ## Licence
 
