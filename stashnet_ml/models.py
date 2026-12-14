@@ -12,7 +12,9 @@ import time
 import urllib.request
 from pathlib import Path
 
-from .providers import session_options
+import numpy as np
+
+from .providers import BATCH_SIZES, MIGRAPHX, padded_size, provider_config, providers_for, session_options
 
 log = logging.getLogger("stashnet_ml")
 
@@ -221,15 +223,18 @@ _FELL_BACK = set()
 
 
 class Session:
-    """One onnxruntime session. Calls run in parallel, except on DirectML, where all sessions share one lock."""
+    """One onnxruntime session. Calls run in parallel, except on DirectML, where all sessions share one lock. On
+    MIGraphX, which compiles the model for each input shape, batches are padded to one of BATCH_SIZES."""
 
-    def __init__(self, path, providers):
+    def __init__(self, path, providers, cache_dir=None):
         import onnxruntime as ort
 
-        self._session = ort.InferenceSession(str(path), sess_options=session_options(providers), providers=providers)
+        config = provider_config(providers, cache_dir or path.parent / "migraphx")
+        self._session = ort.InferenceSession(str(path), sess_options=session_options(providers), providers=config)
         self.input_name = self._session.get_inputs()[0].name
         self.metadata = self._session.get_modelmeta().custom_metadata_map
         self._lock = DML_LOCK if "DmlExecutionProvider" in providers else contextlib.nullcontext()
+        self._pad = MIGRAPHX in providers
         loaded = self._session.get_providers()[0]
         log.info("Loaded %s on %s", path.relative_to(path.parents[2]), loaded)
         if loaded != providers[0] and providers[0] not in _FELL_BACK:
@@ -244,18 +249,54 @@ class Session:
 
     def run(self, inputs):
         if not isinstance(inputs, dict):
-            inputs = {self.input_name: inputs}
+            return self._run_batch(inputs)
+        return self._run(inputs)
+
+    def _run(self, inputs):
         with self._lock:
             try:
                 return self._session.run(None, inputs)
             except UnicodeDecodeError as e:
                 raise RuntimeError(f"onnxruntime failed: {system_message(e.object)}") from None
 
+    def _run_batch(self, batch):
+        if not self._pad:
+            return self._run({self.input_name: batch})
+        parts = []
+        step = padded_size(len(batch))
+        for start in range(0, len(batch), step):
+            chunk = batch[start : start + step]
+            n, size = len(chunk), padded_size(len(chunk))
+            if n < size:
+                chunk = np.concatenate([chunk, np.zeros((size - n, *chunk.shape[1:]), chunk.dtype)])
+            outs = self._run({self.input_name: chunk})
+            # only outputs with a batch axis lose the padding (face detection's have none: it runs one picture)
+            parts.append([out[:n] if n < size and out.ndim and out.shape[0] == size else out for out in outs])
+        if len(parts) == 1:
+            return parts[0]
+        # outputs with a batch axis are joined; any others are the same for every chunk
+        return [np.concatenate(outs) if np.ndim(outs[0]) else outs[0] for outs in zip(*parts, strict=True)]
+
 
 def system_message(raw):
     """An onnxruntime error message that Windows wrote in its own code page (e.g. German "ungültig" in cp1252), which
     onnxruntime then fails to read as UTF-8."""
     return raw.decode(locale.getencoding(), errors="replace").strip()
+
+
+def warm_up_inputs():
+    """(model, part): (input shape without the batch axis, dtype, takes batches) for the models a GPU runs."""
+    inputs = {
+        (FACE_MODEL, "detection"): ((3, 640, 640), np.float32, False),
+        (FACE_MODEL, "recognition"): ((3, 112, 112), np.float32, True),
+        (AGE_MODEL, "attributes"): ((3, 96, 96), np.float32, True),
+        (CLIP_MODEL, "visual"): ((3, 384, 384), np.float32, False),
+        (CLIP_MODEL, "textual"): ((64,), np.int32, False),
+    }
+    for model in CONTENT_MODELS:
+        size = MODELS[model]["size"]
+        inputs[(model, "detection")] = ((3, size, size), np.float32, False)
+    return inputs
 
 
 class Sessions:
@@ -277,9 +318,25 @@ class Sessions:
         key = (model, part)
         with self._lock:
             if key not in self._sessions:
-                self._sessions[key] = Session(self.files.path(model, f"{part}/model.onnx"), self.providers)
+                path = self.files.path(model, f"{part}/model.onnx")
+                providers = providers_for(MODELS.get(model, {}).get("task"), self.providers)
+                self._sessions[key] = Session(path, providers, self.files.root / "migraphx" / model / part)
             self._used[key] = self._clock()
             return self._sessions[key]
+
+    def warm_up(self):
+        """Runs each GPU model once at every input shape it takes, so MIGraphX compiles them (minutes each, the first
+        time; then from its cache) before a request has to wait. Optional models only once downloaded."""
+        for (model, part), (shape, dtype, batched) in warm_up_inputs().items():
+            if providers_for(MODELS[model]["task"], self.providers)[0] == "CPUExecutionProvider":
+                continue
+            if MODELS[model].get("optional") and not self.files.downloaded(model):
+                continue
+            start = time.monotonic()
+            session = self.get(model, part)
+            for size in BATCH_SIZES if batched else (1,):
+                session.run(np.zeros((size, *shape), dtype=dtype))
+            log.info("Ready on the GPU: %s/%s (%.0f s)", model, part, time.monotonic() - start)
 
     def unload_idle(self):
         """Drops the sessions unused for `ttl` seconds; a call still running keeps its session until it ends."""

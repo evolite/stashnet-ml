@@ -8,7 +8,7 @@ import threading
 from . import __version__
 from .engine import Engine
 from .models import ModelFiles, Sessions, default_models_dir
-from .providers import pick_providers
+from .providers import MIGRAPHX, pick_providers
 from .server import Server
 
 log = logging.getLogger("stashnet_ml")
@@ -19,6 +19,16 @@ def download_in_background(files):
         files.ensure_all()
     except Exception as e:
         log.warning("Couldn't download the models now (%s); the first request will try again", e)
+
+
+def prepare_in_background(files, sessions):
+    """Downloads the models, then on MIGraphX compiles them before the first request needs them."""
+    download_in_background(files)
+    if MIGRAPHX in sessions.providers:
+        try:
+            sessions.warm_up()
+        except Exception:
+            log.exception("Couldn't prepare the models on the GPU; each compiles on its first request instead")
 
 
 def model_ttl(value):
@@ -80,8 +90,9 @@ def main(argv=None):
 
     providers = pick_providers(args.device)
     log.info("stashnet-ml %s, models in %s, providers %s", __version__, files.root, ", ".join(providers))
-    threading.Thread(target=download_in_background, args=(files,), name="download", daemon=True).start()
-    server = Server((args.host, args.port), Engine(Sessions(files, providers, model_ttl(args.model_ttl))))
+    sessions = Sessions(files, providers, model_ttl(args.model_ttl))
+    threading.Thread(target=prepare_in_background, args=(files, sessions), name="prepare", daemon=True).start()
+    server = Server((args.host, args.port), Engine(sessions))
     log.info("Listening on %s port %d", args.host, args.port)
     try:
         server.serve_forever()

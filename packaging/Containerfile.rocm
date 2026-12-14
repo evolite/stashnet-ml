@@ -1,0 +1,17 @@
+# stashnet-ml on AMD GPUs (Linux, ROCm 7.2, MIGraphX), with the extras (age and gender, content labels).
+#   podman build -f packaging/Containerfile.rocm -t stashnet-ml:rocm .
+#   podman run -d --name stashnet-ml --device /dev/kfd --device /dev/dri --group-add keep-groups \
+#     -p 127.0.0.1:3003:3003 -v stashnet-ml-models:/models stashnet-ml:rocm
+#
+# Built on Immich ML's ROCm image, pinned by digest, for its onnxruntime with MIGraphX (1.27.1, gfx1201 tested) and
+# Python packages (numpy, Pillow, OpenCV, tokenizers); stashnet-ml's code runs in place of Immich ML's.
+# MIGraphX compiles each model once (minutes, several GB of memory) into /models/migraphx; keep /models on a volume.
+# OCR runs on the CPU (see providers_for).
+FROM ghcr.io/immich-app/immich-machine-learning@sha256:becd1eaff542251449a4439e91d6c5384a64c74f26930f4b291755b974e2abe8
+COPY stashnet_ml /opt/stashnet-ml/stashnet_ml
+COPY LICENSE THIRD_PARTY_NOTICES.md /opt/stashnet-ml/
+ENV PYTHONPATH=/opt/stashnet-ml STASHNET_ML_DEVICE=gpu
+VOLUME /models
+EXPOSE 3003
+ENTRYPOINT ["tini", "--", "python", "-m", "stashnet_ml", "--host", "0.0.0.0", "--models-dir", "/models"]
+CMD []

@@ -19,7 +19,7 @@
 - **Extras Immich ML doesn't have:** age and gender per face, and content labels (NudeNet). [API](docs/api.md#extras)
 - **Stable API:** the [Immich ML](https://github.com/immich-app/immich/tree/main/machine-learning) API. A plugin written for Immich ML works unchanged.
 - **Same results as Immich ML:** [measured](docs/parity.md), so stored vectors stay valid.
-- **Any GPU:** DirectML on Windows (AMD, Intel, NVIDIA), CoreML on macOS, CUDA on Linux, or the CPU.
+- **Any GPU:** DirectML on Windows (AMD, Intel, NVIDIA), CoreML on macOS, CUDA or ROCm (container) on Linux, or the CPU.
 - **Pinned models:** every file is checked against a SHA-256. Local only, no telemetry.
 
 [StashNet](https://github.com/evolite/stashnet) is its first client. It covers these three Immich ML models only (other Immich ML tasks answer 422) and isn't affiliated with the Immich project.

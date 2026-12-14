@@ -18,7 +18,7 @@ Other Immich ML models and tasks answer `422`. Model files: about 1 GB, plus 21 
 |---|---|
 | Windows | DirectML: AMD, Intel and NVIDIA GPUs |
 | macOS | CoreML (Apple silicon) |
-| Linux | CPU; NVIDIA with `onnxruntime-gpu`. No ROCm build: for AMD on Linux, use Immich ML's `-rocm` image |
+| Linux | CPU; NVIDIA with `onnxruntime-gpu`; AMD with the ROCm container (MIGraphX, [Install](install.md#containers)) |
 
 Without a usable GPU it runs on the CPU. Tested hardware: [Install](install.md#tested-on).
 

@@ -17,7 +17,7 @@ stashnet-ml
 
 **NVIDIA on Linux:** install with `--with onnxruntime-gpu` to use CUDA. If both `onnxruntime` and `onnxruntime-gpu` end up in the tool's environment, uninstall the plain one.
 
-AMD GPUs on Linux aren't supported: use Immich ML's `-rocm` image instead.
+AMD GPUs on Linux: use the [ROCm container](#containers).
 
 ## GPU
 
@@ -25,7 +25,7 @@ AMD GPUs on Linux aren't supported: use Immich ML's `-rocm` image instead.
 |---|---|
 | Windows | DirectML: AMD, Intel and NVIDIA GPUs |
 | macOS | CoreML (Apple silicon) |
-| Linux | CPU; NVIDIA with `onnxruntime-gpu` |
+| Linux | CPU; NVIDIA with `onnxruntime-gpu`; AMD with the ROCm container (MIGraphX) |
 
 Without a GPU it runs on the CPU. The log says where each model runs (`Loaded ... on DmlExecutionProvider`). If the GPU can't start, for example with an old graphics driver, it runs on the CPU and logs a warning: `DmlExecutionProvider couldn't start, so the models run on the CPU`.
 
@@ -40,6 +40,23 @@ On DirectML, models take turns, one call at a time: integrated GPUs crashed with
 | None (GitHub's Windows runners) | Windows | Every release: the `.exe` starts, falls back to the CPU with the warning, and answers faces, search and text |
 
 **Have an AMD card on Windows?** Start `stashnet-ml.exe`, run a search in StashNet, and [open an issue](https://github.com/evolite/stashnet/issues) with your card, its driver version, the stashnet-ml version and the `Loaded ... on ...` lines from the log. It helps whether it works or not.
+
+## Containers
+
+Built from this repository; not published.
+
+| File | Runs on |
+|---|---|
+| `packaging/Containerfile` | CPU |
+| `packaging/Containerfile.rocm` | AMD GPUs with ROCm (MIGraphX); OCR on the CPU |
+
+```
+podman build -f packaging/Containerfile.rocm -t stashnet-ml:rocm .
+podman run -d --name stashnet-ml --device /dev/kfd --device /dev/dri --group-add keep-groups \
+  -p 127.0.0.1:3003:3003 -v stashnet-ml-models:/models stashnet-ml:rocm
+```
+
+The ROCm image is built on Immich ML's ROCm image (pinned by digest) for its onnxruntime with MIGraphX. MIGraphX compiles each model for each input shape, the first time (up to a few minutes and several GB of memory), and keeps the result in `/models/migraphx`. Face batches are padded to powers of two, so a new face count compiles at most once per power. OCR's input size changes with every picture, so OCR runs on the CPU.
 
 ## Models
 
