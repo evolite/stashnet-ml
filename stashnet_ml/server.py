@@ -6,6 +6,7 @@ import json
 import logging
 import math
 import re
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from PIL import Image
@@ -224,7 +225,17 @@ class Handler(BaseHTTPRequestHandler):
             self.send(404, {"detail": "Not Found"})
             return
         try:
-            self.send(200, predict(self.server.engine, parse_multipart(body, self.headers.get("Content-Type"))))
+            start = time.perf_counter()
+            response = predict(self.server.engine, parse_multipart(body, self.headers.get("Content-Type")))
+            log.debug(
+                "predict %s, %sx%s, %d faces, %.0f ms",
+                "+".join(k for k in response if not k.startswith("image")),
+                response.get("imageWidth"),
+                response.get("imageHeight"),
+                len(response.get("facial-recognition") or []),
+                (time.perf_counter() - start) * 1000,
+            )
+            self.send(200, response)
         except HTTPError as e:
             self.send(e.status, {"detail": e.detail})
         except Exception as e:
