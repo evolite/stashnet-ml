@@ -61,6 +61,10 @@ jobs:
           dist\stashnet-ml.exe --version
           $server = Start-Process dist\stashnet-ml.exe -ArgumentList "--port","3003" -PassThru -RedirectStandardError server.log
           try { uv run python tools/smoke.py http://127.0.0.1:3003 } finally { Stop-Process $server.Id; Get-Content server.log }
+          # GitHub's runners have no GPU that DirectML can use (only Hyper-V Video), so the exe must say it fell back
+          if ((Get-Content server.log -Raw) -notmatch "on DmlExecutionProvider|DmlExecutionProvider couldn't start") {
+            throw "the exe neither ran on DirectML nor warned that DirectML couldn't start"
+          }
           dist\stashnet-ml.exe --verify
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

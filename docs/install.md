@@ -27,9 +27,19 @@ AMD GPUs on Linux aren't supported: use Immich ML's `-rocm` image instead.
 | macOS | CoreML (Apple silicon) |
 | Linux | CPU; NVIDIA with `onnxruntime-gpu` |
 
-Without a GPU it runs on the CPU. The log says what it uses at start.
+Without a GPU it runs on the CPU. The log says where each model runs (`Loaded ... on DmlExecutionProvider`). If the GPU can't start, for example with an old graphics driver, it runs on the CPU and logs a warning: `DmlExecutionProvider couldn't start, so the models run on the CPU`.
 
 Integrated GPUs (such as Intel UHD Graphics) work with DirectML from 0.3.3 on. Before that, two models running at once could crash the process; now models on DirectML take turns, one call at a time. If stashnet-ml still exits without a message, start it with `--device cpu` and [open an issue](https://github.com/evolite/stashnet/issues) with your GPU and the "Application Error" entry from Windows Event Viewer.
+
+### Tested on
+
+| GPU | System | Result |
+|---|---|---|
+| Integrated GPU | Windows, DirectML | Works from 0.3.3 on ([stashnet#31](https://github.com/evolite/stashnet/issues/31)) |
+| AMD Radeon | Windows, DirectML | Not tested yet |
+| None (GitHub's Windows runners) | Windows | Every release: the `.exe` starts, falls back to the CPU with the warning, and answers faces, search and text |
+
+**Have an AMD card on Windows?** Start `stashnet-ml.exe`, run a search in StashNet, and [open an issue](https://github.com/evolite/stashnet/issues) with your card, its driver version, the stashnet-ml version and the `Loaded ... on ...` lines from the log. It helps whether it works or not.
 
 ## Models
 
