@@ -1,12 +1,13 @@
-"""What StashNet asks for: faces with embeddings, picture and text vectors, and the text in a picture."""
+"""What StashNet asks for: faces with embeddings, picture and text vectors, and the text in a picture. Plus extras
+Immich ML doesn't have: age and gender per face, and content labels."""
 
 import threading
 
 import numpy as np
 
-from . import faces, ocr
+from . import content, faces, ocr
 from .clip import Textual, Visual
-from .models import CLIP_MODEL, FACE_MODEL, OCR_MODEL
+from .models import AGE_MODEL, CLIP_MODEL, FACE_MODEL, MODELS, OCR_MODEL
 
 
 class Engine:
@@ -18,13 +19,23 @@ class Engine:
         self._textual = None
         self._decoder = None
 
-    def faces(self, image, min_score):
+    def faces(self, image, min_score, attributes=False):
+        """(box rounded, score, embedding) per face, best first; with attributes, also (age, gender)."""
         rgb = np.asarray(image, dtype=np.uint8)
         boxes, scores, landmarks = faces.detect(self.sessions.get(FACE_MODEL, "detection"), rgb, min_score)
         if not len(boxes):
             return []
         embeddings = faces.embed(self.sessions.get(FACE_MODEL, "recognition"), rgb, landmarks)
-        return list(zip(boxes, scores, embeddings, strict=True))
+        found = list(zip(boxes.round(), scores, embeddings, strict=True))
+        if attributes:
+            extra = faces.attributes(self.sessions.get(AGE_MODEL, "attributes"), rgb, boxes)
+            found = [face + attrs for face, attrs in zip(found, extra, strict=True)]
+        return found
+
+    def content(self, image, model, min_score):
+        """Labelled boxes: (label, score, (x1, y1, x2, y2)), best first."""
+        rgb = np.asarray(image, dtype=np.uint8)
+        return content.detect(self.sessions.get(model, "detection"), rgb, MODELS[model]["size"], min_score)
 
     def image_vector(self, image):
         with self._lock:

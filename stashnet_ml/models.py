@@ -19,10 +19,14 @@ log = logging.getLogger("stashnet_ml")
 FACE_MODEL = "buffalo_l"
 CLIP_MODEL = "ViT-B-16-SigLIP-384__webli"
 OCR_MODEL = "PP-OCRv5_mobile"
+AGE_MODEL = "genderage"
+CONTENT_MODELS = ("nudenet-320n", "nudenet-640m")
 RAPIDOCR = "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5"
 OCR_COPY = "https://github.com/evolite/stashnet-ml/releases/download/models-PP-OCRv5_mobile"
 DETECTION = "detection/model.onnx"
 RECOGNITION = "recognition/model.onnx"
+ATTRIBUTES = "attributes/model.onnx"
+HF = "https://huggingface.co"
 
 MODELS = {
     FACE_MODEL: {
@@ -61,6 +65,43 @@ MODELS = {
                 f"{RAPIDOCR}/rec/ch_PP-OCRv5_rec_mobile.onnx",
                 f"{OCR_COPY}/ch_PP-OCRv5_rec_mobile.onnx",
             ],
+        },
+    },
+    # Extras Immich ML doesn't have, downloaded on first use (or with --download).
+    # genderage.onnx from insightface's buffalo_l.zip (v0.7), the same bytes as this Hugging Face copy
+    AGE_MODEL: {
+        "task": "facial-recognition",
+        "optional": True,
+        "files": {ATTRIBUTES: "4fde69b1c810857b88c64a335084f1c3fe8f01246c9a191b48c7bb756d6652fb"},
+        "urls": {
+            ATTRIBUTES: [
+                f"{HF}/public-data/insightface/resolve/33c1063c49c785b7652d3fd529f86fa4f149392b/models/buffalo_l/genderage.onnx"
+            ]
+        },
+    },
+    # NudeNet v3.4's 320n.onnx and 640m.onnx; their GitHub release needs a login, these copies have the same bytes
+    "nudenet-320n": {
+        "task": "content",
+        "optional": True,
+        "size": 320,
+        "files": {DETECTION: "c15d8273adad2d0a92f014cc69ab2d6c311a06777a55545f2c4eb46f51911f0f"},
+        "urls": {
+            DETECTION: [
+                f"{HF}/deepghs/nudenet_onnx/resolve/44956a0587943016350c7815f9e0dec089d45cae/320n.onnx",
+                f"{HF}/SimonJoz/nudenet/resolve/2b20805bd4ab2a9edbbb99fa862f68411c00286a/320n.onnx",
+            ]
+        },
+    },
+    "nudenet-640m": {
+        "task": "content",
+        "optional": True,
+        "size": 640,
+        "files": {DETECTION: "04fe3d77980780c1f8297dc6d7f942fd5b3abe6942a188f742a85241e4f634eb"},
+        "urls": {
+            DETECTION: [
+                f"{HF}/SimonJoz/nudenet/resolve/2b20805bd4ab2a9edbbb99fa862f68411c00286a/640m.onnx",
+                f"{HF}/Kalashnikov/NudeNet/resolve/9f7923d6c0c434c445d5d9df62a8dcecd44b7292/640m.onnx",
+            ]
         },
     },
 }
@@ -104,14 +145,22 @@ class ModelFiles:
             for file in self.missing(model):
                 self._download(model, file)
 
-    def ensure_all(self):
-        for model in MODELS:
-            self.ensure(model)
+    def ensure_all(self, optional=False):
+        """Every model's files; the optional ones only when asked."""
+        for model, spec in MODELS.items():
+            if optional or not spec.get("optional"):
+                self.ensure(model)
+
+    def downloaded(self, model):
+        return len(self.missing(model)) < len(MODELS[model]["files"])
 
     def verify(self):
-        """Files whose SHA-256 isn't the pinned one, as 'model/file' (missing files count too)."""
+        """Files whose SHA-256 isn't the pinned one, as 'model/file' (missing files count too, except for optional
+        models not downloaded)."""
         bad = []
         for model, spec in MODELS.items():
+            if spec.get("optional") and not self.downloaded(model):
+                continue
             for file, expected in spec["files"].items():
                 path = self.folder(model) / file
                 if not path.is_file() or sha256_file(path) != expected:

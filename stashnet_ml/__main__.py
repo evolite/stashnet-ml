@@ -53,7 +53,7 @@ def main(argv=None):
         help="unload a model after this many seconds without a call; 0 keeps them loaded "
         "(default 300, or STASHNET_ML_MODEL_TTL, as Immich ML's MACHINE_LEARNING_MODEL_TTL)",
     )
-    parser.add_argument("--download", action="store_true", help="download the models and exit")
+    parser.add_argument("--download", action="store_true", help="download the models, the optional ones too, and exit")
     parser.add_argument("--verify", action="store_true", help="check the model files' SHA-256 and exit")
     parser.add_argument("--verbose", action="store_true", help="log every request")
     parser.add_argument("--version", action="version", version=__version__)
@@ -64,7 +64,7 @@ def main(argv=None):
     )
     files = ModelFiles(args.models_dir or default_models_dir())
     if args.download:
-        files.ensure_all()
+        files.ensure_all(optional=True)
         log.info("Models are in %s", files.root)
         return
     if args.verify:

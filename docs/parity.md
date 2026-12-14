@@ -31,6 +31,17 @@ Like Immich ML's default (`MACHINE_LEARNING_MODEL_REVISION` unset, so `main`), s
 
 OpenCV is kept below 5: OpenCV 5 aligns faces slightly differently (min cosine 0.9996).
 
+## Extras
+
+The extras Immich ML doesn't have are measured against their original code instead, on the same 751 pictures:
+
+| | Compared with | Result |
+|---|---|---|
+| Content labels (`nudenet-320n`, `nudenet-640m`) | `nudenet` 3.4.2 | same labels and scores on every picture; boxes within 1 px (NudeNet rounds down to whole pixels) |
+| Age and gender (`genderage`) | `insightface` 2.1 `FaceAnalysis` | 199 faces: same gender on all, same age on all but one (1 year apart) |
+
+Age takes the face box before rounding, as insightface does; with the rounded boxes Immich ML answers, ages can move by a few years.
+
 ## Check it yourself
 
 `tools/parity.py` sends the same pictures and texts to two servers and compares the answers (`--ocr` for the text read in each picture):

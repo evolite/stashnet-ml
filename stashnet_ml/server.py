@@ -1,4 +1,5 @@
-"""The part of the Immich ML HTTP API that StashNet uses: GET /ping and POST /predict."""
+"""The part of the Immich ML HTTP API that StashNet uses: GET /ping and POST /predict. Plus extras Immich ML doesn't
+have: age and gender per face (`attributes`) and content labels (`content`)."""
 
 import io
 import json
@@ -10,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from PIL import Image
 
 from . import __version__
-from .models import CLIP_MODEL, FACE_MODEL, OCR_MODEL
+from .models import AGE_MODEL, CLIP_MODEL, CONTENT_MODELS, FACE_MODEL, OCR_MODEL
 
 log = logging.getLogger("stashnet_ml")
 
@@ -18,6 +19,7 @@ DEFAULT_MIN_SCORE = 0.7
 OCR_MAX_RESOLUTION = 736
 OCR_BOX_MIN_SCORE = 0.5
 OCR_TEXT_MIN_SCORE = 0.9
+CONTENT_MIN_SCORE = 0.25
 MAX_BODY = 64 << 20
 
 
@@ -57,10 +59,12 @@ def vector_json(vector):
     return json.dumps(vector.tolist())
 
 
-def wanted_model(entry, name):
-    if not isinstance(entry, dict) or entry.get("modelName") != name:
+def wanted_model(entry, *names):
+    """The entry's modelName, when it is one of names."""
+    if not isinstance(entry, dict) or entry.get("modelName") not in names:
         got = entry.get("modelName") if isinstance(entry, dict) else entry
-        raise HTTPError(422, f"stashnet-ml only runs {name}, not {got!r}")
+        raise HTTPError(422, f"stashnet-ml only runs {' or '.join(names)}, not {got!r}")
+    return entry["modelName"]
 
 
 def read_entries(fields):
@@ -70,28 +74,37 @@ def read_entries(fields):
         raise HTTPError(422, "entries must be a JSON object") from e
     if not isinstance(entries, dict) or not entries:
         raise HTTPError(422, "entries must be a JSON object")
-    unknown = set(entries) - {"facial-recognition", "clip", "ocr"}
+    unknown = set(entries) - {"facial-recognition", "clip", "ocr", "content"}
     if unknown:
         raise HTTPError(422, f"unsupported task {min(unknown)!r}")
     return entries
 
 
+FACE_PARTS = {"detection", "recognition"}
+
+
+def bounding_box(box):
+    x1, y1, x2, y2 = box
+    return {"x1": float(x1), "y1": float(y1), "x2": float(x2), "y2": float(y2)}
+
+
 def face_task(engine, task, image):
-    if not isinstance(task, dict) or set(task) != {"detection", "recognition"}:
-        raise HTTPError(422, "facial-recognition needs detection and recognition")
+    if not isinstance(task, dict) or not FACE_PARTS <= set(task) <= FACE_PARTS | {"attributes"}:
+        raise HTTPError(422, "facial-recognition needs detection and recognition (attributes is optional)")
     wanted_model(task["detection"], FACE_MODEL)
     wanted_model(task["recognition"], FACE_MODEL)
+    if "attributes" in task:
+        wanted_model(task["attributes"], AGE_MODEL)
     if image is None:
         raise HTTPError(400, "facial-recognition needs an image")
     min_score = float((task["detection"].get("options") or {}).get("minScore", DEFAULT_MIN_SCORE))
-    return [
-        {
-            "boundingBox": {"x1": float(x1), "y1": float(y1), "x2": float(x2), "y2": float(y2)},
-            "embedding": vector_json(embedding),
-            "score": float(score),
-        }
-        for (x1, y1, x2, y2), score, embedding in engine.faces(image, min_score)
-    ]
+    answer = []
+    for box, score, embedding, *attributes in engine.faces(image, min_score, "attributes" in task):
+        face = {"boundingBox": bounding_box(box), "embedding": vector_json(embedding), "score": float(score)}
+        if attributes:
+            face["age"], face["gender"] = attributes
+        answer.append(face)
+    return answer
 
 
 def clip_task(engine, task, image, text):
@@ -143,6 +156,17 @@ def ocr_task(engine, task, image):
     }
 
 
+def content_task(engine, task, image):
+    model = wanted_model(task, *CONTENT_MODELS)
+    if image is None:
+        raise HTTPError(400, "content needs an image")
+    min_score = option(task, "minScore", CONTENT_MIN_SCORE, float)
+    return [
+        {"label": label, "score": float(score), "boundingBox": bounding_box(box)}
+        for label, score, box in engine.content(image, model, min_score)
+    ]
+
+
 def predict(engine, fields):
     entries = read_entries(fields)
     image = decode_image(fields["image"]) if "image" in fields else None
@@ -156,6 +180,8 @@ def predict(engine, fields):
         response["clip"] = clip_task(engine, entries["clip"], image, text)
     if "ocr" in entries:
         response["ocr"] = ocr_task(engine, entries["ocr"], image)
+    if "content" in entries:
+        response["content"] = content_task(engine, entries["content"], image)
     if image is not None:
         response["imageHeight"], response["imageWidth"] = image.height, image.width
     return response

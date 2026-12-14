@@ -1,4 +1,5 @@
-"""buffalo_l faces: SCRFD detection (det_10g) and ArcFace recognition (w600k_r50), as insightface runs them.
+"""buffalo_l faces: SCRFD detection (det_10g), ArcFace recognition (w600k_r50) and age and gender (genderage), as
+insightface runs them.
 
 The steps follow insightface's SCRFD and face_align code (MIT); they are kept in the same order and precision as
 Immich ML so the vectors match it.
@@ -14,6 +15,8 @@ STRIDES = (8, 16, 32)
 ANCHORS_PER_CELL = 2
 NMS_IOU = 0.4
 ALIGNED_SIZE = 112
+ATTRIBUTE_SIZE = 96
+GENDERS = ("female", "male")
 ARCFACE_TEMPLATE = np.array(
     [[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]],
     dtype=np.float32,
@@ -67,7 +70,8 @@ def nms(boxes, scores):
 
 
 def detect(session, rgb, min_score):
-    """Faces in an RGB uint8 picture, best first: (boxes xyxy rounded, scores, landmarks 5x2)."""
+    """Faces in an RGB uint8 picture, best first: (boxes xyxy, scores, landmarks 5x2). Immich ML answers the boxes
+    rounded; age and gender take them as they are."""
     canvas, scale = letterbox(rgb)
     blob = normalize(canvas.astype(np.float32), 127.5, 128).transpose(2, 0, 1)[None]
     heads = [np.asarray(h, dtype=np.float32) for h in session.run(blob)]
@@ -75,7 +79,7 @@ def detect(session, rgb, min_score):
     chosen = scores >= min_score
     scores, boxes, kps = scores[chosen], boxes[chosen] / scale, kps[chosen] / scale
     keep = nms(boxes, scores)
-    return boxes[keep].round(), scores[keep], kps[keep].reshape(-1, 5, 2)
+    return boxes[keep], scores[keep], kps[keep].reshape(-1, 5, 2)
 
 
 def similarity(src, dst):
@@ -95,6 +99,24 @@ def align(rgb, landmarks):
     for crop, kps in zip(crops, landmarks, strict=True):
         cv2.warpAffine(rgb, similarity(kps, ARCFACE_TEMPLATE), (ALIGNED_SIZE, ALIGNED_SIZE), dst=crop)
     return crops
+
+
+def attribute_crops(rgb, boxes):
+    """Each face box's centre, scaled so 1.5x its longer side fills ATTRIBUTE_SIZE (insightface's Attribute.get)."""
+    crops = np.empty((len(boxes), ATTRIBUTE_SIZE, ATTRIBUTE_SIZE, 3), dtype=np.uint8)
+    for crop, (x1, y1, x2, y2) in zip(crops, boxes, strict=True):
+        scale = ATTRIBUTE_SIZE / (max(x2 - x1, y2 - y1) * 1.5)
+        shift_x = ATTRIBUTE_SIZE / 2 - (x1 + x2) / 2 * scale
+        shift_y = ATTRIBUTE_SIZE / 2 - (y1 + y2) / 2 * scale
+        matrix = np.array([[scale, 0, shift_x], [0, scale, shift_y]], dtype=np.float64)
+        cv2.warpAffine(rgb, matrix, (ATTRIBUTE_SIZE, ATTRIBUTE_SIZE), dst=crop, borderValue=0.0)
+    return crops
+
+
+def attributes(session, rgb, boxes):
+    """(age in years, "female" or "male") per face box, from insightface's genderage model."""
+    blob = attribute_crops(rgb, boxes).transpose(0, 3, 1, 2).astype(np.float32)
+    return [(int(np.round(age * 100)), GENDERS[int(np.argmax(gender))]) for *gender, age in session.run(blob)[0]]
 
 
 def embed(session, rgb, landmarks):
