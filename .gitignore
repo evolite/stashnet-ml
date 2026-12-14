@@ -12,3 +12,17 @@ coverage.xml
 # The tests are private: evolite/stashnet-tests (locally a symlink to ~/Projects/stashnet-tests/stashnet-ml)
 tests
 site/
+
+# AI agent instructions (local only)
+AGENTS.md
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+GEMINI.md
+.gemini/
+.cursor/
+.cursorrules
+.windsurfrules
+.clinerules
+.github/copilot-instructions.md
+.aider*
