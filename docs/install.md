@@ -56,7 +56,7 @@ podman run -d --name stashnet-ml --device /dev/kfd --device /dev/dri --group-add
   -p 127.0.0.1:3003:3003 -v stashnet-ml-models:/models stashnet-ml:rocm
 ```
 
-The ROCm image is built on Immich ML's ROCm image (pinned by digest) for its onnxruntime with MIGraphX. MIGraphX compiles each model for each input shape (up to a few minutes and several GB of memory each) and keeps the result in `/models/migraphx`. At start, the container compiles every GPU model in the background, so requests don't wait; the first start takes 10-20 minutes, later ones seconds. Face batches are padded to 1, 8 or 64. OCR's input size changes with every picture, so OCR runs on the CPU. Optional models compile once downloaded: `--download` fetches them.
+The ROCm image is built on Immich ML's ROCm image (pinned by digest) for its onnxruntime with MIGraphX. MIGraphX compiles each model for each input shape (up to a few minutes and several GB of memory each) and keeps the result in `/models/migraphx`. At start, the container compiles every GPU model in the background, so requests don't wait; the first start takes 10-20 minutes, later ones seconds. Faces run in batches of 8 (padded), so each model has one compiled shape. OCR's input size changes with every picture, so OCR runs on the CPU. Optional models compile once downloaded: `--download` fetches them.
 
 ## Models
 

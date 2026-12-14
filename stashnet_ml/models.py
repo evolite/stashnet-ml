@@ -224,9 +224,9 @@ _FELL_BACK = set()
 
 class Session:
     """One onnxruntime session. Calls run in parallel, except on DirectML, where all sessions share one lock. On
-    MIGraphX, which compiles the model for each input shape, batches are padded to one of BATCH_SIZES."""
+    MIGraphX, which compiles the model for each input shape, batched models (faces) run padded to BATCH_SIZES."""
 
-    def __init__(self, path, providers, cache_dir=None):
+    def __init__(self, path, providers, cache_dir=None, batched=False):
         import onnxruntime as ort
 
         config = provider_config(providers, cache_dir or path.parent / "migraphx")
@@ -234,7 +234,7 @@ class Session:
         self.input_name = self._session.get_inputs()[0].name
         self.metadata = self._session.get_modelmeta().custom_metadata_map
         self._lock = DML_LOCK if "DmlExecutionProvider" in providers else contextlib.nullcontext()
-        self._pad = MIGRAPHX in providers
+        self._pad = MIGRAPHX in providers and batched
         loaded = self._session.get_providers()[0]
         log.info("Loaded %s on %s", path.relative_to(path.parents[2]), loaded)
         if loaded != providers[0] and providers[0] not in _FELL_BACK:
@@ -320,7 +320,8 @@ class Sessions:
             if key not in self._sessions:
                 path = self.files.path(model, f"{part}/model.onnx")
                 providers = providers_for(MODELS.get(model, {}).get("task"), self.providers)
-                self._sessions[key] = Session(path, providers, self.files.root / "migraphx" / model / part)
+                batched = warm_up_inputs().get(key, (None, None, False))[2]
+                self._sessions[key] = Session(path, providers, self.files.root / "migraphx" / model / part, batched)
             self._used[key] = self._clock()
             return self._sessions[key]
 

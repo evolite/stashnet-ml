@@ -46,8 +46,9 @@ def provider_config(providers, cache_dir):
     return [(p, {"migraphx_model_cache_dir": str(cache_dir)}) if p == MIGRAPHX else p for p in providers]
 
 
-# Batch sizes MIGraphX runs at: each is compiled once (minutes), so few; padding 2 faces to 8 costs little
-BATCH_SIZES = (1, 8, 64)
+# Batch sizes MIGraphX runs at. One: onnxruntime keeps one compiled program per session, and a change of size swaps
+# it from the disk cache (about 1 s). Padding 1 face to 8 costs a few ms; more than 8 run in steps of 8.
+BATCH_SIZES = (8,)
 
 
 def padded_size(n):
