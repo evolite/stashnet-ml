@@ -1,0 +1,8 @@
+.venv
+.git
+tests
+.pytest_cache
+.ruff_cache
+coverage.xml
+dist
+build
