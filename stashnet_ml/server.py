@@ -189,6 +189,9 @@ def predict(engine, fields):
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    # headers and body go out in two writes; with Nagle on, a kept-alive connection waits for the client's delayed
+    # ACK (40 ms on Linux) before the body
+    disable_nagle_algorithm = True
     server_version = f"stashnet-ml/{__version__}"
 
     def send(self, status, body, content_type="application/json"):
