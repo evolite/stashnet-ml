@@ -310,6 +310,7 @@ class Sessions:
         self._clock = clock
         self._sessions = {}
         self._used = {}
+        self._loading = {}
         self._lock = threading.Lock()
         if ttl > 0:
             threading.Thread(target=self._unload_loop, name="unload", daemon=True).start()
@@ -317,26 +318,40 @@ class Sessions:
     def get(self, model, part):
         key = (model, part)
         with self._lock:
-            if key not in self._sessions:
-                path = self.files.path(model, f"{part}/model.onnx")
-                providers = providers_for(MODELS.get(model, {}).get("task"), self.providers)
-                batched = warm_up_inputs().get(key, (None, None, False))[2]
-                self._sessions[key] = Session(path, providers, self.files.root / "migraphx" / model / part, batched)
-            self._used[key] = self._clock()
-            return self._sessions[key]
+            loading = self._loading.setdefault(key, threading.Lock())
+        with loading:  # one load per model part; others load meanwhile
+            with self._lock:
+                session = self._sessions.get(key)
+            if session is None:
+                session = self._load(key)
+            with self._lock:
+                self._sessions[key] = session
+                self._used[key] = self._clock()
+            return session
+
+    def _load(self, key):
+        model, part = key
+        path = self.files.path(model, f"{part}/model.onnx")
+        providers = providers_for(MODELS.get(model, {}).get("task"), self.providers)
+        shape, dtype, batched = warm_up_inputs().get(key, (None, None, False))
+        session = Session(path, providers, self.files.root / "migraphx" / model / part, batched)
+        if MIGRAPHX in providers and shape:
+            # MIGraphX compiles, or loads from its cache, on the first run at each shape. Done here, before any request
+            # has the session: first runs side by side on a new session gave one request too few face vectors.
+            for size in BATCH_SIZES if batched else (1,):
+                session.run(np.zeros((size, *shape), dtype=dtype))
+        return session
 
     def warm_up(self):
-        """Runs each GPU model once at every input shape it takes, so MIGraphX compiles them (minutes each, the first
-        time; then from its cache) before a request has to wait. Optional models only once downloaded."""
-        for (model, part), (shape, dtype, batched) in warm_up_inputs().items():
+        """Loads each GPU model, so MIGraphX compiles them (minutes each, the first time; then from its cache) before a
+        request has to wait. Optional models only once downloaded."""
+        for model, part in warm_up_inputs():
             if providers_for(MODELS[model]["task"], self.providers)[0] == "CPUExecutionProvider":
                 continue
             if MODELS[model].get("optional") and not self.files.downloaded(model):
                 continue
             start = time.monotonic()
-            session = self.get(model, part)
-            for size in BATCH_SIZES if batched else (1,):
-                session.run(np.zeros((size, *shape), dtype=dtype))
+            self.get(model, part)
             log.info("Ready on the GPU: %s/%s (%.0f s)", model, part, time.monotonic() - start)
 
     def unload_idle(self):

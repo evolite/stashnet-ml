@@ -72,6 +72,7 @@ def main(argv=None):
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
     )
+    logging.getLogger("PIL").setLevel(logging.INFO)  # its debug lines are per picture chunk
     files = ModelFiles(args.models_dir or default_models_dir())
     if args.download:
         files.ensure_all(optional=True)
