@@ -198,12 +198,22 @@ class Handler(BaseHTTPRequestHandler):
             self.send(404, {"detail": "Not Found"})
             return
         try:
-            self.send(200, predict(self.server.engine, parse_multipart(body, self.headers.get("Content-Type"))))
+            response = predict(self.server.engine, parse_multipart(body, self.headers.get("Content-Type")))
         except HTTPError as e:
             self.send(e.status, {"detail": e.detail})
+            return
         except Exception as e:
             log.exception("predict failed")
             self.send(500, {"detail": str(e)})
+            return
+        self.send(200, response)
+
+    def handle_one_request(self):
+        try:
+            super().handle_one_request()
+        except ConnectionError:  # the client hung up before the answer was sent, e.g. a cancelled task
+            log.info("%s closed the connection before the answer was sent", self.address_string())
+            self.close_connection = True
 
     def log_message(self, format, *args):
         log.debug("%s %s", self.address_string(), format % args)
