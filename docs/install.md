@@ -15,7 +15,7 @@ uv tool install git+https://github.com/evolite/stashnet-ml
 stashnet-ml
 ```
 
-**NVIDIA on Linux:** install with `--with onnxruntime-gpu` to use CUDA. If both `onnxruntime` and `onnxruntime-gpu` end up in the tool's environment, uninstall the plain one.
+**NVIDIA on Linux:** to use CUDA, install with `uv tool install --python 3.12 --with onnxruntime-gpu git+https://github.com/evolite/stashnet-ml` (`onnxruntime-gpu` has no build for the newest Python yet). If both `onnxruntime` and `onnxruntime-gpu` end up in the tool's environment, uninstall the plain one.
 
 AMD GPUs on Linux aren't supported: use Immich ML's `-rocm` image instead.
 
