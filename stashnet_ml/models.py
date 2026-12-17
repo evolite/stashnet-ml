@@ -1,6 +1,7 @@
 """Model files: downloaded once from Hugging Face (the same files Immich ML uses), loaded on first use."""
 
 import contextlib
+import ctypes
 import gc
 import hashlib
 import locale
@@ -245,6 +246,15 @@ def system_message(raw):
     return raw.decode(locale.getencoding(), errors="replace").strip()
 
 
+def release_memory():
+    """Gives freed memory back to the system. glibc (Linux) keeps much of what an unloaded model used in its own heaps;
+    other systems' allocators have no malloc_trim."""
+    gc.collect()
+    if sys.platform == "linux":
+        with contextlib.suppress(AttributeError, OSError):  # musl has none
+            ctypes.CDLL(None).malloc_trim(0)
+
+
 class Sessions:
     """Loads each model part on first use, and unloads it after `ttl` seconds without a call (0: never), as Immich ML's
     MACHINE_LEARNING_MODEL_TTL does."""
@@ -276,7 +286,7 @@ class Sessions:
             for key in idle:
                 del self._sessions[key], self._used[key]
         if idle:
-            gc.collect()
+            release_memory()
             log.info("Unloaded %s after %d idle seconds", ", ".join("/".join(k) for k in idle), self.ttl)
         return idle
 
