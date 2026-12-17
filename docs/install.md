@@ -54,7 +54,7 @@ Each file is checked against a pinned SHA-256.
 ## Options
 
 ```
-stashnet-ml [--host 127.0.0.1] [--port 3003] [--models-dir DIR] [--device auto|gpu|cpu] [--model-ttl 300] [--download] [--verify] [--verbose]
+stashnet-ml [--host 127.0.0.1] [--port 3003] [--models-dir DIR] [--device auto|gpu|cpu] [--model-ttl 300] [--download] [--verify] [--verbose] [--version]
 ```
 
 - `--host 0.0.0.0` lets clients in Docker or on other machines connect. There is no login, so keep the port off the internet.

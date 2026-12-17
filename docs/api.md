@@ -12,6 +12,10 @@ The [Immich ML](https://github.com/immich-app/immich/tree/main/machine-learning)
 
 Other Immich ML models and tasks (other CLIP or OCR models, ...) answer 422.
 
+## `GET /`
+
+Answers the server's name and version: `{"message": "stashnet-ml", "version": "..."}`.
+
 ## `GET /ping`
 
 Answers `pong`.
@@ -71,12 +75,12 @@ curl -F 'entries={"clip":{"textual":{"modelName":"ViT-B-16-SigLIP-384__webli"}}}
 
 ## Errors
 
-As in Immich ML:
+400, 422 and 500 are as in Immich ML.
 
 | Code | When |
 |---|---|
 | 400 | Missing or unreadable input |
+| 404 | An address other than the ones above |
+| 413 | The request is over 64 MB |
 | 422 | A model or task it doesn't run |
 | 500 | Inference failed |
-
-Requests over 64 MB answer 413.
