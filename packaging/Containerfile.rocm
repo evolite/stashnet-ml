@@ -10,7 +10,8 @@
 FROM ghcr.io/immich-app/immich-machine-learning@sha256:becd1eaff542251449a4439e91d6c5384a64c74f26930f4b291755b974e2abe8
 COPY stashnet_ml /opt/stashnet-ml/stashnet_ml
 COPY LICENSE THIRD_PARTY_NOTICES.md /opt/stashnet-ml/
-ENV PYTHONPATH=/opt/stashnet-ml STASHNET_ML_DEVICE=gpu
+# MALLOC_ARENA_MAX: each request has its own thread, and glibc keeps a heap per thread; two keep memory lower, as fast.
+ENV PYTHONPATH=/opt/stashnet-ml STASHNET_ML_DEVICE=gpu MALLOC_ARENA_MAX=2
 VOLUME /models
 EXPOSE 3003
 ENTRYPOINT ["tini", "--", "python", "-m", "stashnet_ml", "--host", "0.0.0.0", "--models-dir", "/models"]
