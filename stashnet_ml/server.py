@@ -221,6 +221,8 @@ class Handler(BaseHTTPRequestHandler):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    # connections waiting to be accepted; with Python's default of 5, a busy server drops some of 16 or more at once
+    request_queue_size = 128
 
     def __init__(self, address, engine):
         super().__init__(address, Handler)
