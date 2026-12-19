@@ -181,7 +181,10 @@ class Session:
         self._session = ort.InferenceSession(str(path), sess_options=session_options(providers), providers=providers)
         self.input_name = self._session.get_inputs()[0].name
         self.metadata = self._session.get_modelmeta().custom_metadata_map
-        self._lock = DML_LOCK if "DmlExecutionProvider" in providers else contextlib.nullcontext()
+        dml = "DmlExecutionProvider" in providers
+        self._lock = DML_LOCK if dml else contextlib.nullcontext()
+        # buffalo_l recognition declares an output for one face, and DirectML fails on more in one call
+        self.one_at_a_time = dml
         loaded = self._session.get_providers()[0]
         log.info("Loaded %s on %s", path.relative_to(path.parents[2]), loaded)
         if loaded != providers[0] and providers[0] not in _FELL_BACK:

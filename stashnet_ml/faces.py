@@ -101,4 +101,6 @@ def embed(session, rgb, landmarks):
     """One 512-d ArcFace vector (not normalised) per face."""
     crops = align(rgb, landmarks)
     blob = normalize(crops.transpose(0, 3, 1, 2).astype(np.float32, order="C"), 127.5, 127.5)
+    if session.one_at_a_time:
+        return np.concatenate([session.run(blob[i : i + 1])[0] for i in range(len(blob))])
     return session.run(blob)[0]
