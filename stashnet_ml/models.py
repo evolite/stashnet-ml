@@ -164,8 +164,8 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
-# DirectML: one call at a time across all sessions. Integrated GPUs' drivers crash (access violation) when two
-# sessions run at once (stashnet#31).
+# DirectML: one thing at a time across all sessions: a call, loading a model or unloading one. Integrated GPUs'
+# drivers crash (access violation) when two sessions work at once (stashnet#31).
 DML_LOCK = threading.Lock()
 
 # GPU providers that failed to start, so their warning shows once and not for every model
@@ -178,11 +178,13 @@ class Session:
     def __init__(self, path, providers):
         import onnxruntime as ort
 
-        self._session = ort.InferenceSession(str(path), sess_options=session_options(providers), providers=providers)
-        self.input_name = self._session.get_inputs()[0].name
-        self.metadata = self._session.get_modelmeta().custom_metadata_map
         dml = "DmlExecutionProvider" in providers
         self._lock = DML_LOCK if dml else contextlib.nullcontext()
+        options = session_options(providers)
+        with self._lock:  # loading puts the model on the GPU
+            self._session = ort.InferenceSession(str(path), sess_options=options, providers=providers)
+        self.input_name = self._session.get_inputs()[0].name
+        self.metadata = self._session.get_modelmeta().custom_metadata_map
         # buffalo_l recognition declares an output for one face, and DirectML fails on more in one call
         self.one_at_a_time = dml
         loaded = self._session.get_providers()[0]
@@ -250,8 +252,10 @@ class Sessions:
         now = self._clock()
         with self._lock:
             idle = [key for key, used in self._used.items() if now - used >= self.ttl]
-            for key in idle:
-                del self._sessions[key], self._used[key]
+            dml = "DmlExecutionProvider" in self.providers
+            with DML_LOCK if dml else contextlib.nullcontext():  # dropping a session frees it on the GPU
+                for key in idle:
+                    del self._sessions[key], self._used[key]
         if idle:
             release_memory()
             log.info("Unloaded %s after %d idle seconds", ", ".join("/".join(k) for k in idle), self.ttl)

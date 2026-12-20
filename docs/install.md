@@ -29,7 +29,7 @@ AMD GPUs on Linux aren't supported: use Immich ML's `-rocm` image instead.
 
 Without a GPU it runs on the CPU. The log says where each model runs (`Loaded ... on DmlExecutionProvider`). If the GPU can't start, for example with an old graphics driver, it runs on the CPU and logs a warning: `DmlExecutionProvider couldn't start, so the models run on the CPU`.
 
-On DirectML, models take turns, one call at a time: integrated GPUs crashed with two at once (before 0.3.3).
+On DirectML, models take turns, one call, load or unload at a time: integrated GPUs crashed with two at once.
 
 ### Tested on
 
