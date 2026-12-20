@@ -9,7 +9,7 @@ dependencies = [
     "numpy>=1.24",
     "opencv-python-headless>=4.8,<5",
     "Pillow>=13",
-    "tokenizers>=0.15,<1",
+    "tokenizers>=0.15,<2",
     "onnxruntime>=1.18; sys_platform != 'win32'",
     "onnxruntime-directml>=1.18; sys_platform == 'win32'",
 ]
