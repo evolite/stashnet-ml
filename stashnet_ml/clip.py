@@ -40,18 +40,19 @@ class Visual:
 
 class Textual:
     def __init__(self, model_cfg_path, tokenizer_path, tokenizer_cfg_path):
-        from tokenizers import Tokenizer
+        from tokenizers import Padding, Tokenizer, Truncation
 
         text_cfg = json.loads(model_cfg_path.read_text(encoding="utf-8"))["text_cfg"]
         pad_token = json.loads(tokenizer_cfg_path.read_text(encoding="utf-8"))["pad_token"]
         length = text_cfg.get("context_length", 77)
         self.canonicalize = (text_cfg.get("tokenizer_kwargs") or {}).get("clean") == "canonicalize"
-        self.tokenizer = Tokenizer.from_file(str(tokenizer_path))
-        pad_id = self.tokenizer.token_to_id(pad_token)
+        tokenizer = Tokenizer.from_file(str(tokenizer_path))
+        pad_id = tokenizer.compile().token_to_id(pad_token)
         if pad_id is None:
             raise ValueError(f"pad token {pad_token!r} isn't in the vocabulary")
-        self.tokenizer.enable_padding(length=length, pad_token=pad_token, pad_id=pad_id)
-        self.tokenizer.enable_truncation(max_length=length)
+        tokenizer.padding = Padding(length=length, pad_token=pad_token, pad_id=pad_id)
+        tokenizer.truncation = Truncation(max_length=length)
+        self.tokenizer = tokenizer.compile()
 
     def clean(self, text):
         text = " ".join(text.split())
