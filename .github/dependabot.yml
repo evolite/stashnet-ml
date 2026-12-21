@@ -7,6 +7,9 @@ updates:
     ignore:
       - dependency-name: opencv-python-headless
         versions: [">=5"]
+      # The ROCm image runs on Immich's ML base image, which ships tokenizers 0.x; 1.0 changed the API.
+      - dependency-name: tokenizers
+        versions: [">=1"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
