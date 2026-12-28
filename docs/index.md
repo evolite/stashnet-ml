@@ -33,4 +33,4 @@ Without a usable GPU it runs on the CPU. Tested hardware: [Install](install.md#t
 
 ## Licence
 
-Code: MIT. `buffalo_l` weights (insightface): non-commercial use only. SigLIP and PP-OCRv5 weights: Apache-2.0. Details: [THIRD_PARTY_NOTICES.md](https://github.com/evolite/stashnet-ml/blob/master/THIRD_PARTY_NOTICES.md).
+Code: GPL-3.0. `buffalo_l` weights (insightface): non-commercial use only. SigLIP and PP-OCRv5 weights: Apache-2.0. Details: [THIRD_PARTY_NOTICES.md](https://github.com/evolite/stashnet-ml/blob/master/THIRD_PARTY_NOTICES.md).

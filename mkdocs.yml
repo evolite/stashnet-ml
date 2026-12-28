@@ -51,4 +51,4 @@ extra:
     - icon: fontawesome/brands/github
       link: https://github.com/evolite/stashnet-ml
 
-copyright: stashnet-ml is MIT licensed. Models are licensed separately - buffalo_l for non-commercial use only; SigLIP and PP-OCRv5 Apache-2.0.
+copyright: stashnet-ml is GPL-3.0 licensed. Models are licensed separately - buffalo_l for non-commercial use only; SigLIP and PP-OCRv5 Apache-2.0.

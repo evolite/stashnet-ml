@@ -1,6 +1,6 @@
 # Third-party notices
 
-stashnet-ml's own code is [MIT](LICENSE). It downloads model files and contains code adapted from the projects below.
+stashnet-ml's own code is [GPL-3.0](LICENSE). It downloads model files and contains code adapted from the projects below.
 
 ## Code
 
