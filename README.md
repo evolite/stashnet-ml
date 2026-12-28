@@ -7,7 +7,7 @@
 <p align="center">
 <a href="https://github.com/evolite/stashnet-ml/actions/workflows/tests.yml"><img src="https://github.com/evolite/stashnet-ml/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
 <a href="https://github.com/evolite/stashnet-ml/actions/workflows/security.yml"><img src="https://github.com/evolite/stashnet-ml/actions/workflows/security.yml/badge.svg" alt="security"></a>
-<a href="https://github.com/evolite/stashnet-ml/network/updates"><img src="https://img.shields.io/badge/Dependabot-enabled-brightgreen?logo=dependabot" alt="Dependabot enabled"></a>
+<a href="https://github.com/evolite/stashnet-ml/blob/HEAD/.github/dependabot.yml"><img src="https://img.shields.io/badge/Dependabot-enabled-brightgreen?logo=dependabot" alt="Dependabot enabled"></a>
 <a href="https://github.com/evolite/stashnet-ml/blob/master/LICENSE"><img src="https://img.shields.io/github/license/evolite/stashnet-ml" alt="License"></a>
 </p>
 
