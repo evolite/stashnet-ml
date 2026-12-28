@@ -5,7 +5,6 @@
 <p align="center">A machine-learning server for <a href="https://stashapp.cc">Stash</a> plugins. Faces and picture search on your own GPU, without Docker.</p>
 
 <p align="center">
-<a href="https://github.com/evolite/stashnet-ml/actions/workflows/tests.yml"><img src="https://github.com/evolite/stashnet-ml/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
 <a href="https://github.com/evolite/stashnet-ml/actions/workflows/security.yml"><img src="https://github.com/evolite/stashnet-ml/actions/workflows/security.yml/badge.svg" alt="security"></a>
 <a href="https://scorecard.dev/viewer/?uri=github.com/evolite/stashnet-ml"><img src="https://api.scorecard.dev/projects/github.com/evolite/stashnet-ml/badge" alt="OpenSSF Scorecard"></a>
 </p>
