@@ -7,6 +7,8 @@
 <p align="center">
 <a href="https://github.com/evolite/stashnet-ml/actions/workflows/security.yml"><img src="https://github.com/evolite/stashnet-ml/actions/workflows/security.yml/badge.svg" alt="security"></a>
 <a href="https://scorecard.dev/viewer/?uri=github.com/evolite/stashnet-ml"><img src="https://api.scorecard.dev/projects/github.com/evolite/stashnet-ml/badge" alt="OpenSSF Scorecard"></a>
+<a href="https://sonar.slashdir.net/dashboard?id=stashnet-ml"><img src="https://sonar.slashdir.net/api/project_badges/measure?project=stashnet-ml&amp;metric=alert_status&amp;token=sqb_af7550595de50ef10e3ca6359b630f2ce3e65485" alt="Quality gate"></a>
+<a href="https://sonar.slashdir.net/dashboard?id=stashnet-ml"><img src="https://sonar.slashdir.net/api/project_badges/measure?project=stashnet-ml&amp;metric=security_rating&amp;token=sqb_af7550595de50ef10e3ca6359b630f2ce3e65485" alt="Security rating"></a>
 </p>
 
 <img src="docs/images/overview.svg" alt="Stash plugins send pictures and text to stashnet-ml, which runs pinned, verified models on your GPU or CPU" width="100%">
