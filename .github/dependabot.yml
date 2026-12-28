@@ -5,11 +5,20 @@ updates:
     schedule:
       interval: weekly
     ignore:
+      # These decide what the models return. They only move by hand, after tools/parity.py shows the same
+      # results as Immich ML (docs/parity.md). Security updates still arrive.
+      - dependency-name: numpy
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: onnxruntime
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: onnxruntime-directml
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
       - dependency-name: opencv-python-headless
-        versions: [">=5"]
-      # The ROCm image runs on Immich's ML base image, which ships tokenizers 0.x; 1.0 changed the API.
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: pillow
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
       - dependency-name: tokenizers
-        versions: [">=1"]
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
